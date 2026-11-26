@@ -1,0 +1,53 @@
+import { config } from '../config.js';
+import { unavailable } from '../lib/errors.js';
+import { logger } from '../lib/logger.js';
+
+/**
+ * Services vocaux auto-hébergés (gratuits) :
+ *  - STT : whisper.cpp `whisper-server` (MIT), lancé avec --convert (ffmpeg) pour accepter webm/ogg
+ *  - TTS : serveur HTTP Piper (python -m piper.http_server), voix françaises sous licence vérifiée (voir docs/LICENSES.md)
+ * L'audio transite en mémoire : il n'est jamais écrit sur disque ni en base.
+ */
+const trim = (u: string) => u.replace(/\/$/, '');
+
+async function ping(url: string) {
+  try {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 3000);
+    const r = await fetch(url, { signal: c.signal }); clearTimeout(t);
+    return r.status < 500;
+  } catch { return false; }
+}
+
+export async function voiceStatus() {
+  if (!config.VOICE_ENABLED) return { enabled: false, stt: false, tts: false };
+  const [stt, tts] = await Promise.all([ping(trim(config.WHISPER_URL) + '/'), ping(trim(config.PIPER_URL) + '/voices')]);
+  return { enabled: true, stt, tts };
+}
+
+export async function transcribe(audio: Buffer, mime: string, filename: string): Promise<string> {
+  const form = new FormData();
+  form.append('file', new Blob([new Uint8Array(audio)], { type: mime }), filename);
+  form.append('language', 'fr');
+  form.append('response_format', 'json');
+  form.append('temperature', '0');
+  let r: Response;
+  try {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 120_000);
+    r = await fetch(trim(config.WHISPER_URL) + '/inference', { method: 'POST', body: form, signal: c.signal }); clearTimeout(t);
+  } catch (err) { logger.warn({ err }, 'whisper unreachable'); throw unavailable('stt_unavailable'); }
+  if (!r.ok) { logger.warn({ status: r.status }, 'whisper error'); throw unavailable('stt_error'); }
+  const j = await r.json() as { text?: string };
+  return (j.text ?? '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+export async function synthesize(text: string, voice: string): Promise<ArrayBuffer> {
+  let r: Response;
+  try {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 60_000);
+    r = await fetch(trim(config.PIPER_URL) + '/', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice }), signal: c.signal,
+    }); clearTimeout(t);
+  } catch (err) { logger.warn({ err }, 'piper unreachable'); throw unavailable('tts_unavailable'); }
+  if (!r.ok) { logger.warn({ status: r.status }, 'piper error'); throw unavailable('tts_error'); }
+  return r.arrayBuffer();
+}

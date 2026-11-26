@@ -1,0 +1,15 @@
+{
+  "name": "fosyco-campus-ai",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FoSyCo Campus AI – Your Campus France Interview Simulator. An initiative by FoSyCo – Foued & Sylvie.",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:api": "npm run dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "test": "npm test -w apps/api",
+    "migrate": "npm run migrate -w apps/api"
+  },
+  "engines": { "node": ">=20" }
+}
