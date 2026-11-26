@@ -244,3 +244,24 @@ describe('retrait d\'un membre', () => {
     expect((await T.admin.get('/api/pedagogy/stats')).body.totals.simulations).toBe(0);
   });
 });
+
+describe('export et conservation', () => {
+  it('export CSV réservé aux offres qui l\'incluent', async () => {
+    expect((await O.admin.get('/api/pedagogy/stats/export.csv')).status).toBe(403);
+    const r = await T.admin.get('/api/pedagogy/stats/export.csv');
+    expect(r.status).toBe(200);
+    expect(r.headers['content-type']).toContain('text/csv');
+    expect(r.text).toContain('nom;email;statut');
+  });
+  it('purge selon la durée de conservation de l\'établissement', async () => {
+    const pg = (await import('pg')).default;
+    const c = new pg.Client({ connectionString: process.env.DATABASE_OWNER_URL }); await c.connect();
+    const sc = (await c.query(`SELECT id FROM scenarios WHERE code='classic' AND tenant_id IS NULL`)).rows[0].id;
+    await c.query(`INSERT INTO simulations (tenant_id, student_user_id, scenario_id, level, mode, status, started_at) VALUES ($1,$2,$3,'beginner','text','completed', now() - interval '400 days')`, [O.id, O.ids.s1, sc]);
+    await c.query(`UPDATE tenants SET settings = settings || '{"data_retention_days":365}' WHERE id=$1`, [O.id]);
+    const n = (await c.query('SELECT purge_expired_data() AS n')).rows[0].n;
+    const left = (await c.query(`SELECT count(*)::int AS n FROM simulations WHERE tenant_id=$1 AND started_at < now() - interval '365 days'`, [O.id])).rows[0].n;
+    await c.end();
+    expect(n).toBeGreaterThanOrEqual(1); expect(left).toBe(0);
+  });
+});

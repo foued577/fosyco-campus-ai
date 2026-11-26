@@ -228,6 +228,7 @@ export const ar: Record<string, string> = {
   'staff.settings.defaultLevel': 'المستوى الافتراضي', 'staff.settings.notes': 'تعليمات عامة للمحاور الذكي', 'staff.settings.seeAll': 'المتعاونون يرون كل الطلاب',
   'staff.settings.seeAll.d': 'وإلا فكل متعاون يرى فقط الطلاب الذين يتابعهم.', 'staff.settings.contact': 'بيانات الاتصال', 'staff.settings.plan': 'الباقة والحصص',
   'staff.quota.students': 'الطلاب', 'staff.quota.staff': 'الفريق', 'staff.quota.sims': 'المحاكاة هذا الشهر',
+  'staff.export': 'تصدير (CSV)', 'staff.settings.retention': 'مدة الاحتفاظ بالمقابلات (بالأيام)', 'staff.settings.retention.d': 'فارغ = يُحتفظ بها ما دام الحساب موجودًا. تُحذف المقابلات الأقدم تلقائيًا كل يوم.',
   'staff.resources.add': 'إضافة مورد', 'staff.resources.url': 'رابط (اختياري)', 'staff.resources.body': 'المحتوى',
 
   'super.overview': 'نظرة عامة', 'super.tenants': 'المؤسسات', 'super.tenant.new': 'مؤسسة جديدة', 'super.tenant.slug': 'المعرّف (URL)',

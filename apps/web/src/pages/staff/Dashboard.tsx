@@ -27,7 +27,7 @@ export default function StaffDashboard() {
   return (
     <div className="space-y-6">
       <PageHeader title={me?.tenant?.branding.display_name || me?.tenant?.name || t('staff.dashboard')} lead={scoped ? t('staff.scopeNote') : undefined} action={
-        <div className="flex items-center gap-2 text-sm"><span className="font-bold">{t('staff.period')}</span>
+        <div className="flex flex-wrap items-center gap-2 text-sm">{me?.tenant?.entitlements.features.analytics_export && <a href="/api/pedagogy/stats/export.csv" className="me-2 inline-flex h-10 items-center rounded-[10px] border border-line bg-surface px-3 font-bold hover:border-[var(--brand)]">{t('staff.export')}</a>}<span className="font-bold">{t('staff.period')}</span>
           <Input type="date" aria-label={t('common.from')} value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
           <span>{t('common.to')}</span><Input type="date" aria-label={t('common.to')} value={to} min={from} onChange={(e) => setTo(e.target.value)} className="w-auto" />
         </div>} />

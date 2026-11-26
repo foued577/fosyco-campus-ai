@@ -181,6 +181,30 @@ pedagogyRouter.get('/stats', staff, ah(async (req, res) => {
   res.json(data);
 }));
 
+// --- Export des statistiques (CSV, filtré par la RLS : un collaborateur n'exporte que ses étudiants) ---
+pedagogyRouter.get('/stats/export.csv', staff, ah(async (req, res) => {
+  const rows = await dbFor(req, async (db) => {
+    await assertFeature(db, req.auth!.tenantId!, 'analytics_export');
+    return (await db.query(
+      `SELECT u.display_name, u.email, m.status,
+              count(DISTINCT s.id)::int AS simulations,
+              count(DISTINCT s.id) FILTER (WHERE s.status='completed')::int AS completed,
+              round(avg(e.overall_score))::int AS avg_score,
+              (array_agg(e.overall_score ORDER BY e.created_at) FILTER (WHERE e.overall_score IS NOT NULL))[1] AS first_score,
+              (array_agg(e.overall_score ORDER BY e.created_at DESC) FILTER (WHERE e.overall_score IS NOT NULL))[1] AS last_score,
+              max(s.started_at) AS last_simulation
+         FROM memberships m JOIN users u ON u.id = m.user_id
+         LEFT JOIN simulations s ON s.student_user_id = m.user_id AND s.tenant_id = m.tenant_id
+         LEFT JOIN evaluations e ON e.simulation_id = s.id AND e.status = 'ready'
+        WHERE m.tenant_id = $1 AND m.role = 'student' AND can_access_student(m.tenant_id, m.user_id)
+        GROUP BY u.id, m.status ORDER BY u.display_name`, [req.auth!.tenantId])).rows;
+  });
+  const esc = (v: unknown) => { const t = v == null ? '' : v instanceof Date ? v.toISOString() : String(v); return /[",;\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const header = ['nom', 'email', 'statut', 'simulations', 'terminees', 'score_moyen', 'premier_score', 'dernier_score', 'derniere_simulation'];
+  const csv = [header.join(';'), ...rows.map((r) => [r.display_name, r.email, r.status, r.simulations, r.completed, r.avg_score, r.first_score, r.last_score, r.last_simulation].map(esc).join(';'))].join('\r\n');
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="fosyco-statistiques.csv"' }).send('\uFEFF' + csv);
+}));
+
 // --- Bibliothèque pédagogique (ressources) -------------------------------------
 pedagogyRouter.get('/resources', member, ah(async (req, res) => {
   res.json(await dbFor(req, async (db) => (await db.query(

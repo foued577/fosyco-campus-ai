@@ -36,6 +36,8 @@ const schema = z.object({
   SUPER_ADMIN_EMAIL: z.string().email().optional(),
   SUPER_ADMIN_PASSWORD: z.string().min(12).optional(),
   LOG_LEVEL: z.string().default('info'),
+  /** Requêtes API par minute et par session (ou par IP si non connecté) */
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().default(300),
 });
 
 export const config = schema.parse(process.env);

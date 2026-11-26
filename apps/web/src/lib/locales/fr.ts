@@ -243,6 +243,7 @@ export const fr: Record<string, string> = {
   'staff.settings.defaultLevel': 'Niveau par défaut', 'staff.settings.notes': 'Consignes générales pour l\'interlocuteur IA', 'staff.settings.seeAll': 'Les collaborateurs voient tous les étudiants',
   'staff.settings.seeAll.d': 'Sinon, chaque collaborateur ne voit que les étudiants qu\'il suit.', 'staff.settings.contact': 'Coordonnées', 'staff.settings.plan': 'Offre et quotas',
   'staff.quota.students': 'Étudiants', 'staff.quota.staff': 'Équipe', 'staff.quota.sims': 'Simulations ce mois-ci',
+  'staff.export': 'Exporter (CSV)', 'staff.settings.retention': 'Durée de conservation des entretiens (jours)', 'staff.settings.retention.d': 'Vide = conservés tant que le compte existe. Les entretiens plus anciens sont supprimés automatiquement chaque jour.',
   'staff.resources.add': 'Ajouter une ressource', 'staff.resources.url': 'Lien (facultatif)', 'staff.resources.body': 'Contenu',
 
   // --- Super Admin

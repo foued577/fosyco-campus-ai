@@ -13,7 +13,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 
 const AUDIO = /^audio\/(webm|ogg|wav|x-wav|wave|mpeg|mp4|aac)(;.*)?$/;
 
 /** Voix Piper proposées (identifiants des modèles installés sur le serveur TTS) */
-export const VOICES = { female: 'fr_FR-siwis-medium', male: 'fr_FR-tom-medium' } as const;
+export const VOICES = { female: 'fr_FR-siwis-medium', male: 'fr_FR-gilles-low' } as const;
 
 voiceRouter.get('/status', requireRole('student', 'admin', 'collaborator'), ah(async (_req, res) => {
   res.json({ ...(await voiceStatus()), voices: VOICES });

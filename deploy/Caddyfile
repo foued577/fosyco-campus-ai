@@ -1,0 +1,12 @@
+{$DOMAIN} {
+	encode zstd gzip
+	# Flux SSE de l'entretien : pas de mise en tampon
+	reverse_proxy app:4000 {
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		Permissions-Policy "microphone=(self), camera=()"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+}

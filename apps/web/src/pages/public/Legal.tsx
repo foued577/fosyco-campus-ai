@@ -48,6 +48,7 @@ export function LegalNotice() {
       <p><b>Indépendance :</b> FoSyCo Campus AI est un outil d'entraînement indépendant. Il n'est ni un service officiel de Campus France ni affilié à cet organisme. « Campus France » est cité uniquement pour désigner la procédure à laquelle l'outil prépare. Les ressources officielles mentionnées renvoient vers les sites publics de Campus France.</p>
       <p><b>Personnages :</b> les interlocuteurs virtuels (Claire Morel, Karim Haddad, Hélène Vasseur, Samuel Nkoulou) sont fictifs.</p>
       <p><b>Logiciels libres :</b> la liste des composants open source et de leurs licences figure dans la documentation technique (docs/LICENSES.md).</p>
+      <p><b>Voix de synthèse :</b> voix féminine basée sur le corpus SIWIS (Université d’Édimbourg), licence CC BY 4.0 ; voix masculine basée sur le « French Single Speaker Speech Dataset », licence CC0.</p>
     </Doc>
   );
 }

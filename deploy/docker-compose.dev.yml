@@ -1,0 +1,24 @@
+# Développement local : base + voix dans Docker, IA via l'Ollama installé sur la machine.
+# docker compose -f deploy/docker-compose.dev.yml up -d
+name: fosyco-dev
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: fosyco
+      POSTGRES_USER: fosyco_owner
+      POSTGRES_PASSWORD: owner_dev_pw
+      APP_DB_PASSWORD: app_dev_pw
+    ports: ["5432:5432"]
+    volumes:
+      - ./data/dev-postgres:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+  whisper:
+    build: ./whisper
+    environment: { WHISPER_MODEL: base, WHISPER_THREADS: "4" }
+    ports: ["8178:8178"]
+    volumes: ["./data/whisper:/models"]
+  piper:
+    build: ./piper
+    ports: ["5050:5050"]
+    volumes: ["./data/piper:/voices"]

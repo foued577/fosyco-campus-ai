@@ -228,6 +228,7 @@ export const en: Record<string, string> = {
   'staff.settings.defaultLevel': 'Default level', 'staff.settings.notes': 'General instructions for the AI interviewer', 'staff.settings.seeAll': 'Staff can see all students',
   'staff.settings.seeAll.d': 'Otherwise each staff member only sees the students they follow.', 'staff.settings.contact': 'Contact details', 'staff.settings.plan': 'Plan and quotas',
   'staff.quota.students': 'Students', 'staff.quota.staff': 'Team', 'staff.quota.sims': 'Simulations this month',
+  'staff.export': 'Export (CSV)', 'staff.settings.retention': 'Interview retention period (days)', 'staff.settings.retention.d': 'Empty = kept while the account exists. Older interviews are deleted automatically every day.',
   'staff.resources.add': 'Add a resource', 'staff.resources.url': 'Link (optional)', 'staff.resources.body': 'Content',
 
   'super.overview': 'Overview', 'super.tenants': 'Institutions', 'super.tenant.new': 'New institution', 'super.tenant.slug': 'Identifier (URL)',

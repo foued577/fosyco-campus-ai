@@ -1,0 +1,103 @@
+# FoSyCo Campus AI — déploiement auto-hébergé complet (0 € de service externe)
+# Démarrage : cp .env.example .env  (puis éditer)  &&  docker compose up -d --build
+name: fosyco
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fosyco
+      POSTGRES_USER: fosyco_owner
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:?définir OWNER_DB_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?définir APP_DB_PASSWORD}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fosyco_owner -d fosyco"]
+      interval: 10s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ./data/ollama:/root/.ollama
+    # GPU NVIDIA (facultatif) : décommenter
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  # Télécharge le modèle IA au premier démarrage (une seule fois, ~4,7 Go)
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "sleep 5 && ollama pull ${OLLAMA_MODEL:-qwen2.5:7b-instruct}"]
+    restart: "no"
+
+  whisper:
+    build: ./whisper
+    restart: unless-stopped
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WHISPER_THREADS: ${WHISPER_THREADS:-4}
+    volumes:
+      - ./data/whisper:/models
+
+  piper:
+    build: ./piper
+    restart: unless-stopped
+    volumes:
+      - ./data/piper:/voices
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      PUBLIC_URL: https://${DOMAIN:?définir DOMAIN}
+      ALLOWED_ORIGINS: https://${DOMAIN}
+      COOKIE_SECURE: "true"
+      DATABASE_URL: postgres://fosyco_app:${APP_DB_PASSWORD}@postgres:5432/fosyco
+      DATABASE_OWNER_URL: postgres://fosyco_owner:${OWNER_DB_PASSWORD}@postgres:5432/fosyco
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
+      AI_MAX_CONCURRENCY: ${AI_MAX_CONCURRENCY:-2}
+      WHISPER_URL: http://whisper:8178
+      PIPER_URL: http://piper:5050
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-FoSyCo Campus AI <no-reply@localhost>}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:?définir SUPER_ADMIN_EMAIL}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:?définir SUPER_ADMIN_PASSWORD}
+
+  # HTTPS automatique (Let's Encrypt, gratuit) devant l'application
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+
+  # Sauvegarde quotidienne de la base (rotation 14 jours)
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on: [postgres]
+    environment:
+      PGPASSWORD: ${OWNER_DB_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["sh", "-c", "while true; do pg_dump -h postgres -U fosyco_owner -d fosyco -Fc -f /backups/fosyco-$$(date +%Y%m%d-%H%M).dump && find /backups -name '*.dump' -mtime +14 -delete; sleep 86400; done"]

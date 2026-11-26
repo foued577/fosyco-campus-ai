@@ -5,7 +5,7 @@ import { logger } from '../lib/logger.js';
 /**
  * Services vocaux auto-hébergés (gratuits) :
  *  - STT : whisper.cpp `whisper-server` (MIT), lancé avec --convert (ffmpeg) pour accepter webm/ogg
- *  - TTS : serveur HTTP Piper (python -m piper.http_server), voix françaises sous licence vérifiée (voir docs/LICENSES.md)
+ *  - TTS : serveur HTTP Piper (python -m piper.http_server), voix fr_FR-siwis-medium (CC BY 4.0) et fr_FR-gilles-low (CC0), cf. docs/LICENSES.md
  * L'audio transite en mémoire : il n'est jamais écrit sur disque ni en base.
  */
 const trim = (u: string) => u.replace(/\/$/, '');
@@ -44,7 +44,7 @@ export async function synthesize(text: string, voice: string): Promise<ArrayBuff
   let r: Response;
   try {
     const c = new AbortController(); const t = setTimeout(() => c.abort(), 60_000);
-    r = await fetch(trim(config.PIPER_URL) + '/', {
+    r = await fetch(trim(config.PIPER_URL) + '/synthesize', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice }), signal: c.signal,
     }); clearTimeout(t);
   } catch (err) { logger.warn({ err }, 'piper unreachable'); throw unavailable('tts_unavailable'); }

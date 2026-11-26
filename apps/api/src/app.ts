@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { pinoHttp } from 'pino-http';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -33,20 +33,27 @@ export function createApp() {
         workerSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
+        upgradeInsecureRequests: config.PUBLIC_URL.startsWith('https://') ? [] : null,
       },
     },
     crossOriginEmbedderPolicy: false,
+    strictTransportSecurity: config.PUBLIC_URL.startsWith('https://'),
   }));
   if (config.NODE_ENV !== 'test') app.use(pinoHttp({ logger, autoLogging: { ignore: (req: { url?: string }) => req.url === '/api/health' } }));
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  const limiter = (windowMs: number, limit: number) => rateLimit({
+  const limiter = (windowMs: number, limit: number, perSession = false) => rateLimit({
     windowMs, limit, standardHeaders: 'draft-8', legacyHeaders: false,
     skip: () => config.NODE_ENV === 'test',
+    // Utilisateur connecté : limite par session (une école entière peut partager une seule IP publique)
+    keyGenerator: perSession
+      ? (req) => { const s = req.cookies?.fsc_session; return typeof s === 'string' && s.length > 20 ? `s:${s.slice(0, 24)}` : `ip:${ipKeyGenerator(req.ip ?? '')}`; }
+      : undefined,
     message: { error: 'rate_limited' },
   });
-  app.use('/api', limiter(60_000, 300));
+  app.use('/api', cookieParser());
+  app.use('/api', limiter(60_000, config.RATE_LIMIT_PER_MINUTE, true));
   app.use('/api/auth/login', limiter(15 * 60_000, 20));
   app.use('/api/auth/password', limiter(15 * 60_000, 10));
   app.use('/api/public/sales-requests', limiter(60 * 60_000, 10));
