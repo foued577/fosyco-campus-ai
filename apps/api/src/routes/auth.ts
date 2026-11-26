@@ -13,7 +13,7 @@ export const authRouter = Router();
 const password = z.string().min(passwordSchemaRules.min).max(passwordSchemaRules.max);
 const ttl = `${config.SESSION_TTL_HOURS} hours`;
 
-async function openSession(res: import('express').Response, req: import('express').Request, userId: string, tenantId: string | null) {
+export async function openSession(res: import('express').Response, req: import('express').Request, userId: string, tenantId: string | null) {
   const token = newToken();
   await withAnon((db) => db.query('SELECT auth_create_session($1,$2,$3,$4,$5,$6::interval)',
     [userId, sha256(token), tenantId, req.ip ?? null, (req.get('user-agent') ?? '').slice(0, 300), ttl]));

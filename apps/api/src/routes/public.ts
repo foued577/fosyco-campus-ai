@@ -4,6 +4,7 @@ import { withAnon, withDb } from '../db/pool.js';
 import { ah, parse } from '../lib/http.js';
 import { sha256, hashPassword, passwordSchemaRules } from '../auth/crypto.js';
 import { notFound } from '../lib/errors.js';
+import { openSession } from './auth.js';
 
 export const publicRouter = Router();
 
@@ -67,6 +68,11 @@ publicRouter.post('/invitations/:token/accept', ah(async (req, res) => {
   await withDb({ userId: r.user_id, tenantId: r.tenant_id, role: r.role }, (db) =>
     db.query(`INSERT INTO consents (user_id, tenant_id, kind, granted) VALUES ($1,$2,'privacy_policy',true)`, [r.user_id, r.tenant_id]));
   // Si l'utilisateur est déjà connecté, on bascule sa session sur ce nouvel établissement
-  if (req.auth) await withDb({ userId: req.auth.userId }, (db) => db.query('UPDATE sessions SET tenant_id = $1 WHERE id = $2', [r.tenant_id, req.auth!.sessionId]));
-  res.json({ ok: true, role: r.role, needsLogin: !req.auth });
+  if (req.auth) {
+    await withDb({ userId: req.auth.userId }, (db) => db.query('UPDATE sessions SET tenant_id = $1 WHERE id = $2', [r.tenant_id, req.auth!.sessionId]));
+  } else if (pwHash) {
+    // Nouveau compte créé à l'instant avec son mot de passe : connexion directe
+    await openSession(res, req, r.user_id, r.tenant_id);
+  }
+  res.json({ ok: true, role: r.role, needsLogin: !req.auth && !pwHash });
 }));

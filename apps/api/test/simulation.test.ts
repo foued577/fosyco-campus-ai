@@ -228,3 +228,19 @@ describe('RGPD', () => {
     expect((await agent().post('/api/auth/login', { email: 's2@ecole-autre.test', password: 'Password-123456' })).status).toBe(401);
   });
 });
+
+describe('retrait d\'un membre', () => {
+  it('supprime ses données dans l\'espace, pas son compte', async () => {
+    const before = (await T.admin.get(`/api/pedagogy/students/${T.ids.s1}`)).body;
+    expect(before.simulations.length).toBeGreaterThan(0);
+    expect((await T.coach.delete(`/api/tenant/members/${T.ids.s1}`)).status).toBe(403);
+    expect((await O.admin.delete(`/api/tenant/members/${T.ids.s1}`)).status).toBe(404);
+    expect((await T.admin.delete(`/api/tenant/members/${T.ids.s1}`)).status).toBe(200);
+    const me = (await T.s1.get('/api/auth/me')).body;
+    expect(me.role).toBe(null);
+    const sup = await import('./helpers.js').then((h) => h.superAgent());
+    const users = (await sup.get('/api/super/users?search=s1@ecole-sim')).body;
+    expect(users).toHaveLength(1);
+    expect((await T.admin.get('/api/pedagogy/stats')).body.totals.simulations).toBe(0);
+  });
+});

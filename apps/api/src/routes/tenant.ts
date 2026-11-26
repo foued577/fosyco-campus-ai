@@ -106,9 +106,8 @@ tenantRouter.delete('/members/:userId', admin, ah(async (req, res) => {
   const userId = parse(uuid, req.params.userId);
   if (userId === req.auth!.userId) throw badRequest('cannot_modify_self');
   await dbFor(req, async (db) => {
-    const r = await db.query('DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2', [req.auth!.tenantId, userId]);
-    if (!r.rowCount) throw notFound();
-    await audit(db, req.auth!.tenantId, req.auth!.userId, 'member.removed', userId);
+    const r = await db.query('SELECT tenant_remove_member($1,$2) AS ok', [req.auth!.tenantId, userId]);
+    if (!r.rows[0].ok) throw notFound();
   });
   res.json({ ok: true });
 }));

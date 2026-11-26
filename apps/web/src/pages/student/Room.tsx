@@ -1,0 +1,242 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useI18n } from '../../lib/i18n';
+import { api, ApiError, streamTurn } from '../../lib/api';
+import { Recorder, Speaker } from '../../lib/speech';
+import { Button, ErrorNotice, Loading, Modal, Notice, Spinner, Textarea, cx, useErrorText } from '../../components/ui';
+import { pick, type L10n, type Message, type Mode } from '../../lib/types';
+import type { AvatarState } from '../../components/Avatar3D';
+
+const Avatar3D = lazy(() => import('../../components/Avatar3D').then((m) => ({ default: m.Avatar3D })));
+
+interface SimData {
+  simulation: { id: string; status: string; mode: Mode; level: string; title: L10n; max_questions: number; interviewer: { id: string; name: string; gender: 'female' | 'male' } };
+  messages: Message[];
+}
+type Phase = 'loading' | 'ready' | 'ai' | 'student' | 'recording' | 'transcribing' | 'ended';
+
+export default function Room() {
+  const { id } = useParams();
+  const { t, lang } = useI18n(); const err = useErrorText();
+  const nav = useNavigate();
+  const [data, setData] = useState<SimData | null>(null);
+  const [loadErr, setLoadErr] = useState<ApiError | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [streaming, setStreaming] = useState('');
+  const [phase, setPhase] = useState<Phase>('loading');
+  const [draft, setDraft] = useState('');
+  const [draftFromVoice, setDraftFromVoice] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [notice, setNotice] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [needsStart, setNeedsStart] = useState(false);
+  const [micConsent, setMicConsent] = useState<boolean | null>(null);
+  const [askConsent, setAskConsent] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const speaker = useRef<Speaker | null>(null);
+  const recorder = useRef<Recorder | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  const mode = data?.simulation.mode ?? 'text';
+  const oral = mode !== 'text';
+  const name = data?.simulation.interviewer.name ?? '';
+
+  const runTurn = useCallback(async (body: { content?: string; input_mode?: 'text' | 'voice'; end?: boolean }) => {
+    setError(null); setPhase('ai'); setStreaming('');
+    const ctrl = new AbortController(); abort.current = ctrl;
+    try {
+      const r = await streamTurn(id!, body, (tok) => { setStreaming((s) => s + tok); speaker.current?.feed(tok); }, ctrl.signal);
+      speaker.current?.flush();
+      if (r.reply) setMessages((m) => [...m, { id: Date.now(), role: 'interviewer', content: r.reply, created_at: new Date().toISOString() }]);
+      setStreaming('');
+      setPhase(r.ended ? 'ended' : 'student');
+    } catch (e) {
+      setStreaming('');
+      setError(e instanceof ApiError ? e : new ApiError(0, 'generic'));
+      setPhase('ready');
+    } finally { abort.current = null; }
+  }, [id]);
+
+  // Chargement
+  useEffect(() => {
+    let live = true;
+    api.get<SimData>(`/simulations/${id}`).then((d) => {
+      if (!live) return;
+      if (d.simulation.status !== 'in_progress') { nav(`/app/report/${id}`, { replace: true }); return; }
+      setData(d); setMessages(d.messages);
+      const sp = new Speaker(d.simulation.interviewer.gender);
+      sp.onSpeakingChange = setSpeaking;
+      sp.onFallback = () => setNotice(t('error.tts_unavailable'));
+      speaker.current = sp;
+      const last = d.messages[d.messages.length - 1];
+      const needAi = !last || last.role === 'student';
+      if (d.simulation.mode !== 'text') { setNeedsStart(true); setPhase('ready'); }
+      else if (needAi) { setPhase('ready'); if (!last) runTurn({}); }
+      else setPhase('student');
+    }).catch((e) => live && setLoadErr(e));
+    if (Recorder.supported()) api.get<Record<string, boolean>>('/student/consents').then((c) => live && setMicConsent(Boolean(c.microphone))).catch(() => {});
+    return () => { live = false; speaker.current?.stop(); recorder.current?.cancel(); abort.current?.abort(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages.length, streaming, phase]);
+  useEffect(() => { if (speaker.current) speaker.current.muted = muted; if (muted) speaker.current?.stop(); }, [muted]);
+
+  const begin = () => {
+    speaker.current?.unlock(); setNeedsStart(false);
+    const last = messages[messages.length - 1];
+    if (!last || last.role === 'student') runTurn({});
+    else { setPhase('student'); speaker.current?.feed(last.content); speaker.current?.flush(); }
+  };
+
+  const send = async (content: string, inputMode: 'text' | 'voice') => {
+    const c = content.trim(); if (!c) return;
+    speaker.current?.stop();
+    setMessages((m) => [...m, { id: Date.now(), role: 'student', content: c, input_mode: inputMode, created_at: new Date().toISOString() }]);
+    setDraft(''); setDraftFromVoice(false);
+    await runTurn({ content: c, input_mode: inputMode });
+  };
+
+  const interrupt = () => { speaker.current?.stop(); abort.current?.abort(); };
+
+  const startRecording = async () => {
+    if (!micConsent) { setAskConsent(true); return; }
+    speaker.current?.stop(); setError(null);
+    try { const r = new Recorder(); await r.start(); recorder.current = r; setPhase('recording'); }
+    catch { setNotice(t('room.mic.denied')); }
+  };
+  const stopRecording = async () => {
+    const r = recorder.current; if (!r) return;
+    setPhase('transcribing');
+    const blob = await r.stop(); recorder.current = null;
+    const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+    const fd = new FormData(); fd.append('audio', blob, `answer.${ext}`);
+    try {
+      const { text } = await api.upload<{ text: string }>('/voice/stt', fd);
+      setDraft((d) => (d ? `${d} ${text}` : text)); setDraftFromVoice(true);
+    } catch (e) { setNotice(err(e)); }
+    setPhase('student');
+  };
+  const grantMic = async () => {
+    await api.post('/student/consents', { kind: 'microphone', granted: true });
+    setMicConsent(true); setAskConsent(false);
+  };
+
+  const finish = async () => {
+    setConfirmEnd(false); interrupt();
+    try { await runTurn({ end: true }); }
+    catch { /* géré dans runTurn */ }
+  };
+  const forceFinish = async () => { try { await api.post(`/simulations/${id}/finish`); setPhase('ended'); } catch (e) { setNotice(err(e)); } };
+
+  if (loadErr) return <ErrorNotice error={loadErr} />;
+  if (!data) return <Loading />;
+
+  const answered = messages.filter((m) => m.role === 'student').length;
+  const avatarState: AvatarState = speaking ? 'speaking' : phase === 'ai' ? 'thinking' : phase === 'recording' || phase === 'student' ? 'listening' : 'idle';
+  const lastIsStudent = messages[messages.length - 1]?.role === 'student';
+  const showAvatar = mode === 'avatar' && !avatarFailed;
+
+  const transcript = (
+    <div className="space-y-4" aria-live="polite">
+      {messages.map((m) => (
+        <div key={m.id} className={cx('animate-rise', m.role === 'student' ? 'ms-10' : 'me-10')}>
+          <div className="mb-1 text-xs font-bold text-ink-soft">{m.role === 'student' ? t('room.you') : name}</div>
+          <p lang="fr" className={cx('whitespace-pre-wrap rounded-[14px] px-4 py-3 leading-relaxed', m.role === 'student' ? 'rounded-se-sm bg-[var(--brand)] text-white' : 'rounded-ss-sm border border-line bg-surface')}>{m.content}</p>
+        </div>
+      ))}
+      {phase === 'ai' && (
+        <div className="me-10">
+          <div className="mb-1 text-xs font-bold text-ink-soft">{name}</div>
+          <p lang="fr" className="rounded-[14px] rounded-ss-sm border border-line bg-surface px-4 py-3 leading-relaxed">{streaming ? <span className="caret">{streaming}</span> : <span className="flex items-center gap-2 text-ink-soft"><Spinner small />{t('room.thinking', { name })}</span>}</p>
+        </div>
+      )}
+      <div ref={bottom} />
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-[calc(100dvh-8rem)] flex-col">
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold">{pick(data.simulation.title, lang)}</h1>
+          <p className="text-sm text-ink-soft">{name} · {t(`mode.${mode}`)} · {t(`level.${data.simulation.level}`)} · {t('room.question', { n: Math.min(answered + 1, data.simulation.max_questions) })} / {data.simulation.max_questions}</p>
+        </div>
+        <div className="flex gap-2">
+          {oral && <Button size="sm" variant="secondary" onClick={() => setMuted((m) => !m)}>{muted ? t('room.unmute') : t('room.mute')}</Button>}
+          {phase !== 'ended' && <Button size="sm" variant="secondary" onClick={() => setConfirmEnd(true)} disabled={answered === 0 && phase === 'ai'}>{t('room.end')}</Button>}
+        </div>
+      </header>
+
+      <div className={cx('grid flex-1 gap-6', showAvatar && 'lg:grid-cols-[minmax(320px,1fr)_1.1fr]')}>
+        {showAvatar && (
+          <div className="relative h-[42vh] min-h-[280px] overflow-hidden rounded-[22px] bg-gradient-to-b from-[#24325f] to-[#14213d] lg:sticky lg:top-6 lg:h-[calc(100dvh-12rem)]">
+            <Suspense fallback={<div className="grid h-full place-items-center text-paper"><Spinner />{t('room.avatar.loading')}</div>}>
+              <Avatar3D persona={{ id: data.simulation.interviewer.id, gender: data.simulation.interviewer.gender }} state={avatarState} level={() => speaker.current?.level() ?? 0} onError={() => { setAvatarFailed(true); setNotice(t('room.avatar.failed')); }} />
+            </Suspense>
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-4 text-paper"><span className="font-bold">{name}</span></div>
+          </div>
+        )}
+        <div className="flex min-w-0 flex-col">
+          <div className="flex-1">{transcript}</div>
+
+          <div className="sticky bottom-0 mt-6 space-y-3 bg-paper pb-2 pt-3">
+            {notice && <Notice tone="warn" action={<button className="text-sm font-bold" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Notice>}
+            {error && (
+              <Notice tone="error" action={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => runTurn({})}>{t('room.resume')}</Button>{answered >= 2 && <Button size="sm" variant="ghost" onClick={forceFinish}>{t('room.end')}</Button>}</div>}>
+                {err(error)}
+              </Notice>
+            )}
+
+            {phase === 'ended' ? (
+              <div className="rounded-[14px] border border-mint/40 bg-mint-soft p-5">
+                <p className="font-bold">{t('room.ended')}</p>
+                <Link to={`/app/report/${id}`} className="mt-3 inline-flex h-10 items-center rounded-md bg-[var(--brand)] px-4 font-bold text-white">{t('room.seeReport')}</Link>
+              </div>
+            ) : needsStart ? (
+              <Button size="lg" className="w-full" onClick={begin}>{messages.length ? t('room.resume') : t('practice.start')}</Button>
+            ) : phase === 'ready' && lastIsStudent && !error ? (
+              <Button onClick={() => runTurn({})}>{t('room.resume')}</Button>
+            ) : (
+              <>
+                {(speaking || phase === 'ai') && oral && <Button size="sm" variant="secondary" onClick={interrupt}>{t('room.interrupt')}</Button>}
+                {oral && Recorder.supported() && (
+                  <div className="flex items-center gap-3">
+                    {phase === 'recording'
+                      ? <button onClick={stopRecording} className="recording grid size-16 place-items-center rounded-full bg-rose text-white" aria-label={t('room.mic.stop')}><span className="size-5 rounded-sm bg-white" /></button>
+                      : <button onClick={startRecording} disabled={phase !== 'student'} className="grid size-16 place-items-center rounded-full bg-[var(--brand)] text-white disabled:opacity-40" aria-label={t('room.mic.start')}>
+                          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+                        </button>}
+                    <span className="text-sm text-ink-soft">{phase === 'recording' ? t('room.mic.stop') : phase === 'transcribing' ? t('room.mic.transcribing') : t('room.mic.start')}</span>
+                  </div>
+                )}
+                {oral && !Recorder.supported() && <p className="text-sm text-ink-soft">{t('room.mic.unsupported')}</p>}
+                {draftFromVoice && <p className="text-sm font-bold">{t('room.editTranscript')}</p>}
+                <form onSubmit={(e) => { e.preventDefault(); send(draft, draftFromVoice ? 'voice' : 'text'); }} className="flex items-end gap-2">
+                  <label className="sr-only" htmlFor="answer">{t('room.placeholder')}</label>
+                  <Textarea id="answer" lang="fr" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('room.placeholder')} rows={oral ? 2 : 3} maxLength={4000} disabled={phase !== 'student'}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(draft, draftFromVoice ? 'voice' : 'text'); } }} className="flex-1 resize-none" />
+                  <Button type="submit" disabled={phase !== 'student' || !draft.trim()}>{t('room.send')}</Button>
+                </form>
+                {!oral && <p className="text-xs text-ink-soft">{t('room.tips')}</p>}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <Modal open={askConsent} onClose={() => setAskConsent(false)} title={t('room.mic.consent.title')}>
+        <p>{t('room.mic.consent.body')}</p>
+        <div className="mt-5 flex justify-end gap-2"><Button variant="ghost" onClick={() => setAskConsent(false)}>{t('common.cancel')}</Button><Button onClick={async () => { await grantMic(); }}>{t('room.mic.consent.accept')}</Button></div>
+      </Modal>
+      <Modal open={confirmEnd} onClose={() => setConfirmEnd(false)} title={t('room.end')}>
+        <p>{t('room.end.confirm')}</p>
+        <div className="mt-5 flex justify-end gap-2"><Button variant="ghost" onClick={() => setConfirmEnd(false)}>{t('common.cancel')}</Button><Button onClick={finish}>{t('common.confirm')}</Button></div>
+      </Modal>
+      {micConsent === null && null}
+    </div>
+  );
+}

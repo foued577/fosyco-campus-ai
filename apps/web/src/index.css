@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "@fontsource/bricolage-grotesque/latin-500.css";
+@import "@fontsource/bricolage-grotesque/latin-700.css";
+@import "@fontsource/bricolage-grotesque/latin-800.css";
+@import "@fontsource/atkinson-hyperlegible/latin-400.css";
+@import "@fontsource/atkinson-hyperlegible/latin-700.css";
+@import "@fontsource/atkinson-hyperlegible/latin-400-italic.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+ * FoSyCo Campus AI — « encre & safran »
+ * ink     : texte, structure        paper  : fond
+ * indigo  : action, marque          saffron: annotation de l'évaluateur
+ * mint    : cohérent / acquis       rose   : à clarifier
+ * --brand / --brand-accent sont surchargées par la marque blanche de l'établissement.
+ */
+@theme {
+  --font-display: "Bricolage Grotesque", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: "Atkinson Hyperlegible", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --color-ink: #14213d;
+  --color-ink-soft: #4a5577;
+  --color-paper: #f7f8fc;
+  --color-surface: #ffffff;
+  --color-line: #dfe3f0;
+  --color-indigo: #3b4cca;
+  --color-indigo-deep: #26338f;
+  --color-saffron: #f2b33d;
+  --color-saffron-soft: #fdf1d8;
+  --color-mint: #2f9e7a;
+  --color-mint-soft: #e1f4ed;
+  --color-rose: #d9536f;
+  --color-rose-soft: #fbe6eb;
+  --radius-card: 14px;
+  --radius-field: 10px;
+}
+
+:root {
+  --brand: var(--color-indigo);
+  --brand-accent: var(--color-saffron);
+  color-scheme: light;
+}
+[data-theme=dark] {
+  --color-ink: #e8ebf7;
+  --color-ink-soft: #a7afcc;
+  --color-paper: #0e1430;
+  --color-surface: #172046;
+  --color-line: #2a356a;
+  --color-indigo: #8794ff;
+  --color-indigo-deep: #b5bdff;
+  --color-saffron-soft: #3d3014;
+  --color-mint-soft: #10342a;
+  --color-rose-soft: #3d1621;
+  color-scheme: dark;
+}
+
+html { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+html[lang=ar] { --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif; --font-display: "IBM Plex Sans Arabic", system-ui, sans-serif; }
+body { min-height: 100dvh; line-height: 1.55; font-size: 1rem; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.015em; line-height: 1.1; }
+html[lang=ar] h1, html[lang=ar] h2, html[lang=ar] h3 { letter-spacing: 0; line-height: 1.35; }
+
+:focus-visible { outline: 3px solid var(--brand-accent); outline-offset: 2px; border-radius: 4px; }
+::selection { background: var(--color-saffron); color: #14213d; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes caret { 50% { opacity: 0; } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-rose) 50%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+.animate-rise { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
+.caret::after { content: ""; display: inline-block; width: 2px; height: 1em; background: currentColor; margin-inline-start: 2px; vertical-align: -0.15em; animation: caret 1s step-end infinite; }
+.recording { animation: pulse-ring 1.2s ease-out infinite; }
+
+/* Annotation de l'évaluateur : soulignement safran façon surligneur */
+.mark { background: linear-gradient(transparent 58%, var(--color-saffron-soft) 58%); }
+[data-theme=dark] .mark { background: linear-gradient(transparent 58%, #6b5214 58%); }
