@@ -17,7 +17,10 @@ import { withAnon } from './db/pool.js';
 // Purge quotidienne selon la durée de conservation de chaque établissement
 const purge = () => withAnon((db) => db.query('SELECT purge_expired_data() AS n')).then((r) => r.rows[0].n && logger.info(`purge RGPD : ${r.rows[0].n} entretien(s) supprimé(s)`)).catch((err) => logger.warn({ err }, 'purge failed'));
 setTimeout(purge, 60_000).unref(); setInterval(purge, 24 * 3600_000).unref();
-const server = app.listen(config.PORT, () => logger.info(`FoSyCo Campus AI API → http://localhost:${config.PORT}`));
+const server = app.listen(config.PORT, () => {
+  logger.info(`FoSyCo Campus AI API → http://localhost:${config.PORT}`);
+  logger.info({ publicUrl: config.PUBLIC_URL, allowedOrigins: config.allowedOrigins }, 'origines autorisées pour les requêtes modifiantes');
+});
 const shutdown = () => { server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(1), 10_000).unref(); };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

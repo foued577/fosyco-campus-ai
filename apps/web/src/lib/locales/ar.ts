@@ -18,6 +18,8 @@ export const ar: Record<string, string> = {
   'status.done': 'منجز', 'status.cancelled': 'ملغى', 'status.ready': 'جاهز', 'status.failed': 'فشل',
 
   'error.generic': 'حدث خطأ. حاول مجددًا بعد لحظات.',
+  'error.csrf_origin': 'تم رفض الطلب: هذا النطاق غير مسموح به من قبل الخادم. على المسؤول التحقق من PUBLIC_URL و ALLOWED_ORIGINS.',
+  'error.csrf': 'تم رفض الطلب من قبل الحماية الأمنية. أعد تحميل الصفحة ثم حاول مرة أخرى.',
   'error.api_unreachable': 'خادم التطبيق غير متاح. حاول بعد دقيقة (قد يكون قيد التشغيل).',
   'error.network_error': 'تعذّر الاتصال بالخادم. تحقّق من اتصالك بالإنترنت.',
   'error.invalid_credentials': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',

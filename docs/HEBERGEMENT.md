@@ -46,7 +46,8 @@ Les 7 migrations s'appliquent automatiquement au premier démarrage de l'API.
 
 | Variable | Valeur |
 |---|---|
-| `PUBLIC_URL` / `ALLOWED_ORIGINS` | URL Cloudflare Pages, par exemple `https://fosyco-campus-ai.pages.dev` (à corriger une fois Pages créé) |
+| `PUBLIC_URL` | URL Cloudflare Pages, par exemple `https://fosyco-campus-ai.pages.dev` (à corriger une fois Pages créé) |
+| `ALLOWED_ORIGINS` | Facultatif. Domaines autorisés **en plus** de `PUBLIC_URL` (domaine personnalisé…), URL complètes séparées par des virgules. Laisser vide sinon. |
 | `DATABASE_URL` / `DATABASE_OWNER_URL` | Chaîne *Session pooler* avec le mot de passe de l'étape 2.2 |
 | `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Votre compte Super Admin (10 caractères minimum) |
 | `SMTP_URL` | Laisser vide (les liens d'invitation s'affichent à l'écran) |
@@ -66,7 +67,15 @@ Render génère `PROXY_SHARED_SECRET` : copiez-le pour Cloudflare (§ 4).
    - `API_ORIGIN` = `https://fosyco-api.onrender.com`
    - `PROXY_SHARED_SECRET` = la valeur de Render, de type **Secret**
    - `NODE_VERSION` = `22`
-4. Redéployez, puis reportez l'URL `https://<projet>.pages.dev` dans `PUBLIC_URL` et `ALLOWED_ORIGINS` sur Render.
+4. Redéployez, puis reportez l'URL `https://<projet>.pages.dev` dans `PUBLIC_URL` sur Render.
+
+### Connexion refusée (HTTP 403)
+
+Toute requête qui modifie des données (dont la connexion) doit porter l'en-tête `X-FoSyCo-CSRF` et venir d'une origine autorisée. Derrière le proxy, l'API voit l'hôte `fosyco-api.onrender.com` : le domaine Pages doit donc figurer dans `PUBLIC_URL` (toujours autorisé) ou `ALLOWED_ORIGINS`.
+
+- Réponse `{"error":"csrf_origin"}` : le domaine du site n'est pas autorisé. Le journal Render contient « origine non autorisée » avec l'origine reçue et la liste acceptée ; corrigez `PUBLIC_URL` / `ALLOWED_ORIGINS`.
+- Réponse `{"error":"csrf"}` : l'en-tête CSRF n'est pas arrivé (proxy ou client modifié).
+- Au démarrage, le journal Render affiche « origines autorisées » avec la liste effective. Une valeur qui n'est pas une URL (par exemple le nom de la variable collé à la place de la valeur) empêche le démarrage avec un message explicite : Render garde alors l'ancienne version en ligne.
 
 ## 5. Sauvegardes et restauration (Supabase Free n'en fait pas)
 

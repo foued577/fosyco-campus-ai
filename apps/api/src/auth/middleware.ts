@@ -1,7 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import { withAnon, withDb, type DbContext, type Db } from '../db/pool.js';
 import { sha256 } from './crypto.js';
-import { allowedOrigins, config, isProd } from '../config.js';
+import { allowedOrigins, config, isProd, toOrigin } from '../config.js';
+import { logger } from '../lib/logger.js';
 import { forbidden, unauthorized } from '../lib/errors.js';
 
 export const SESSION_COOKIE = 'fsc_session';
@@ -55,14 +56,21 @@ export async function loadSession(req: Request, _res: Response, next: NextFuncti
 /**
  * Protection CSRF : toute requête modifiante doit porter l'en-tête X-FoSyCo-CSRF
  * (impossible à poser cross-origin sans pré-vol CORS) et, si présent, un Origin autorisé.
+ * Origines acceptées : PUBLIC_URL, ALLOWED_ORIGINS (normalisées), ou l'hôte de l'API lui-même
+ * (accès direct sans proxy). Derrière le proxy Cloudflare, l'hôte vu par l'API est celui de Render :
+ * c'est donc PUBLIC_URL / ALLOWED_ORIGINS qui doivent contenir le domaine Pages.
  */
 export function csrfGuard(req: Request, _res: Response, next: NextFunction) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   if (req.get('x-fosyco-csrf') !== '1') return next(forbidden('csrf'));
   const origin = req.get('origin');
-  if (origin && !allowedOrigins.includes(origin)) {
-    const self = `${req.protocol}://${req.get('host')}`;
-    if (origin !== self) return next(forbidden('csrf_origin'));
+  if (origin !== undefined) {
+    const normalized = toOrigin(origin);
+    const self = toOrigin(`${req.protocol}://${req.get('host')}`);
+    if (!normalized || (!allowedOrigins.includes(normalized) && normalized !== self)) {
+      logger.warn({ origin, allowedOrigins, path: req.path }, 'requête refusée : origine non autorisée (vérifier PUBLIC_URL / ALLOWED_ORIGINS)');
+      return next(forbidden('csrf_origin'));
+    }
   }
   next();
 }

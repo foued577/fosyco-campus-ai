@@ -14,8 +14,8 @@ const schema = z.object({
   PORT: z.coerce.number().default(4000),
   /** URL publique de l'interface (liens d'invitation, de réinitialisation) */
   PUBLIC_URL: z.string().url().default('http://localhost:5173'),
-  /** Origines autorisées (séparées par des virgules) pour les requêtes modifiantes */
-  ALLOWED_ORIGINS: z.string().default('http://localhost:5173'),
+  /** Origines supplémentaires (séparées par des virgules) ; l'origine de PUBLIC_URL est toujours autorisée */
+  ALLOWED_ORIGINS: z.string().default(''),
 
   // --- Base de données ---------------------------------------------------
   DATABASE_URL: z.string().default('postgres://fosyco_app:app_dev_pw@localhost:5432/fosyco'),
@@ -75,10 +75,37 @@ const schema = z.object({
   DOCUMENT_MAX_COUNT: z.coerce.number().int().min(0).max(50).default(10),
 });
 
-const REQUIRED_IN_PROD = ['PUBLIC_URL', 'ALLOWED_ORIGINS', 'DATABASE_URL', 'DATABASE_OWNER_URL', 'AI_PROVIDER'] as const;
+const REQUIRED_IN_PROD = ['PUBLIC_URL', 'DATABASE_URL', 'DATABASE_OWNER_URL', 'AI_PROVIDER'] as const;
 
-function load() {
-  const env = { ...process.env };
+/** Origine normalisée (schéma + hôte en minuscules + port non standard, sans chemin ni « / » final), ou null. */
+export function toOrigin(value: string): string | null {
+  try {
+    const u = new URL(value.trim());
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    return u.origin;
+  } catch { return null; }
+}
+
+/**
+ * Origines autorisées pour les requêtes modifiantes (contrôle CSRF de l'en-tête Origin).
+ * L'origine de PUBLIC_URL (l'interface elle-même) est toujours incluse ; ALLOWED_ORIGINS ajoute
+ * d'éventuels domaines supplémentaires (domaine personnalisé, préproduction…).
+ * Les entrées sont normalisées : « https://Site.pages.dev/ » devient « https://site.pages.dev ».
+ */
+export function parseAllowedOrigins(raw: string | undefined, publicUrl: string) {
+  const origins = new Set<string>();
+  const invalid: string[] = [];
+  const pub = toOrigin(publicUrl);
+  if (pub) origins.add(pub);
+  for (const part of (raw ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    const o = toOrigin(part);
+    if (o) origins.add(o); else invalid.push(part);
+  }
+  return { origins: [...origins], invalid };
+}
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
+  const env = { ...source };
   // Valeurs historiques du développement local : WHISPER_URL / PIPER_URL par défaut en dev
   if (env.NODE_ENV !== 'production') {
     env.WHISPER_URL ??= 'http://localhost:8178';
@@ -86,14 +113,21 @@ function load() {
   }
   const c = schema.parse(env);
   if (c.NODE_ENV === 'production') {
-    const missing = REQUIRED_IN_PROD.filter((k) => !process.env[k]);
+    const missing = REQUIRED_IN_PROD.filter((k) => !source[k]);
     if (missing.length) throw new Error(`Variables d'environnement manquantes en production : ${missing.join(', ')}`);
     if (/localhost|127\.0\.0\.1/.test(c.PUBLIC_URL)) throw new Error('PUBLIC_URL ne doit pas pointer vers localhost en production');
     if (c.AI_PROVIDER === 'openai' && !c.OPENAI_BASE_URL) throw new Error('AI_PROVIDER=openai exige OPENAI_BASE_URL');
   }
-  return c;
+  // Une entrée illisible (ex. le nom de la variable collé à la place de sa valeur) bloquerait
+  // silencieusement toutes les connexions : on refuse de démarrer avec un message explicite.
+  const { origins, invalid } = parseAllowedOrigins(source.ALLOWED_ORIGINS, c.PUBLIC_URL);
+  if (invalid.length) {
+    throw new Error(`ALLOWED_ORIGINS contient des valeurs qui ne sont pas des origines http(s) : ${invalid.map((v) => JSON.stringify(v)).join(', ')}. `
+      + 'Attendu : une ou plusieurs URL séparées par des virgules, ex. https://fosyco-campus-ai.pages.dev');
+  }
+  return { ...c, allowedOrigins: origins };
 }
 
-export const config = load();
+export const config = loadConfig();
 export const isProd = config.NODE_ENV === 'production';
-export const allowedOrigins = config.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+export const allowedOrigins = config.allowedOrigins;

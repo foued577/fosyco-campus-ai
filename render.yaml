@@ -18,7 +18,7 @@ services:
         value: "22"
       - key: PUBLIC_URL            # ex. https://fosyco-campus-ai.pages.dev
         sync: false
-      - key: ALLOWED_ORIGINS       # même valeur que PUBLIC_URL
+      - key: ALLOWED_ORIGINS       # facultatif : domaines EN PLUS de PUBLIC_URL (URL complètes, séparées par des virgules)
         sync: false
       - key: DATABASE_URL          # pooler Supabase (session, port 5432) — voir docs/HEBERGEMENT.md
         sync: false
