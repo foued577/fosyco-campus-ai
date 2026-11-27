@@ -5,3 +5,7 @@ process.env.SUPER_ADMIN_EMAIL = 'super@fosyco.test';
 process.env.SUPER_ADMIN_PASSWORD = 'SuperAdmin-Test-2026';
 process.env.PUBLIC_URL = 'http://localhost:5173';
 process.env.OLLAMA_URL = 'http://127.0.0.1:59999'; // remplacé par un faux serveur Ollama dans les tests IA
+if (process.env.TEST_SET_ROLE) {
+  process.env.DATABASE_URL = process.env.DATABASE_OWNER_URL;
+  process.env.DB_SET_ROLE = 'fosyco_app';
+}

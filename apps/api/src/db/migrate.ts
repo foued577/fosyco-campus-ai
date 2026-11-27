@@ -7,7 +7,7 @@ import { config } from '../config.js';
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
 
 export async function migrate(ownerUrl = config.DATABASE_OWNER_URL, log = console.log) {
-  const client = new pg.Client({ connectionString: ownerUrl });
+  const client = new pg.Client({ connectionString: ownerUrl, ssl: config.DB_SSL ? { rejectUnauthorized: false } : undefined });
   await client.connect();
   try {
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');

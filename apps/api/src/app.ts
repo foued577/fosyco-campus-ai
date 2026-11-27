@@ -18,7 +18,16 @@ import { pool } from './db/pool.js';
 
 export function createApp() {
   const app = express();
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);
+  // Proxy frontal de confiance (Cloudflare Pages) : il transmet l'IP réelle, signée par un secret partagé.
+  app.use((req, _res, next) => {
+    const secret = config.PROXY_SHARED_SECRET;
+    const ip = req.get('x-fosyco-client-ip');
+    if (secret && ip && req.get('x-fosyco-proxy-secret') === secret && /^[0-9a-fA-F:.]{3,45}$/.test(ip)) {
+      Object.defineProperty(req, 'ip', { value: ip, configurable: true });
+    }
+    next();
+  });
   app.disable('x-powered-by');
   app.use(helmet({
     contentSecurityPolicy: {

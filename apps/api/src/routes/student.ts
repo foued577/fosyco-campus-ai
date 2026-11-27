@@ -2,9 +2,10 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { ah, parse } from '../lib/http.js';
+import { config } from '../config.js';
 import { requireRole, dbFor } from '../auth/middleware.js';
 import { profileSchema, profileIsComplete, analyzerPrompt, ANALYZER_JSON_SCHEMA, analyzerOutput, profileToText } from '../ai/prompts.js';
-import { chatJson } from '../ai/ollama.js';
+import { chatJson } from '../ai/provider.js';
 import { recommendationsFor } from '../lib/recommendations.js';
 import { recordUsage } from '../lib/quotas.js';
 import { badRequest, notFound, forbidden } from '../lib/errors.js';
@@ -52,7 +53,7 @@ async function hasConsent(db: import('../db/pool.js').Db, userId: string, kind: 
 }
 
 // --- Documents (facultatifs, avec consentement) -----------------------------
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.DOCUMENT_MAX_MB * 1024 * 1024, files: 1 } });
 const ALLOWED = new Map([['application/pdf', 'pdf'], ['text/plain', 'txt']]);
 
 studentRouter.get('/documents', ah(async (req, res) => {
@@ -74,7 +75,7 @@ studentRouter.post('/documents', upload.single('file'), ah(async (req, res) => {
   const out = await dbFor(req, async (db) => {
     if (!(await hasConsent(db, req.auth!.userId, 'documents'))) throw forbidden('consent_required');
     const n = (await db.query('SELECT count(*)::int AS n FROM student_documents WHERE user_id=$1', [req.auth!.userId])).rows[0].n;
-    if (n >= 10) throw badRequest('too_many_documents');
+    if (n >= config.DOCUMENT_MAX_COUNT) throw badRequest('too_many_documents');
     return (await db.query(
       `INSERT INTO student_documents (tenant_id, user_id, filename, mime_type, size_bytes, extracted_text, content) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
       [req.auth!.tenantId, req.auth!.userId, f.originalname.slice(0, 200), f.mimetype, f.size, text.slice(0, 50_000), f.buffer])).rows[0];

@@ -244,5 +244,6 @@ export const ar: Record<string, string> = {
   'feature.text_mode': 'الوضع النصي', 'feature.voice_mode': 'الوضع الصوتي', 'feature.avatar_mode': 'وضع الأفاتار', 'feature.custom_scenarios': 'سيناريوهات مخصّصة',
   'feature.white_label': 'العلامة البيضاء', 'feature.analytics_export': 'تصدير الإحصائيات',
   'usage.ai_tokens': 'رموز الذكاء الاصطناعي', 'usage.simulation_started': 'المحاكاة', 'usage.evaluation': 'التقييمات', 'usage.stt_requests': 'التفريغات', 'usage.tts_chars': 'الأحرف المولّدة',
+  'banner.aiNotHosted': 'هذه النسخة على الإنترنت لا تستضيف نموذج ذكاء اصطناعي بعد: المقابلات والتقارير والتحليلات غير متاحة حاليًا. الملف الشخصي والموارد والسجل والإدارة تعمل بشكل طبيعي.',
   'banner.aiDown': 'خدمة الذكاء الاصطناعي غير متاحة مؤقتًا. ستُستأنف المقابلات عند عودتها؛ يبقى سجلك متاحًا.',
 };

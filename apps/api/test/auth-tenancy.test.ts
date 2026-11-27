@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import pg from 'pg';
-import { agent, createTenant, login, superAgent } from './helpers.js';
+import { agent, appClient, createTenant, login, superAgent } from './helpers.js';
 
 let A: Awaited<ReturnType<typeof createTenant>>;
 let B: Awaited<ReturnType<typeof createTenant>>;
@@ -92,16 +92,14 @@ describe('isolation multi-établissements', () => {
     expect(r.status).toBe(403);
   });
   it('RLS : le rôle applicatif sans contexte ne lit aucune donnée d\'établissement', async () => {
-    const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await c.connect();
+    const c = await appClient();
     const n = (await c.query('SELECT count(*)::int AS n FROM memberships')).rows[0].n;
     const u = (await c.query('SELECT count(*)::int AS n FROM users')).rows[0].n;
     await c.end();
     expect(n).toBe(0); expect(u).toBe(0);
   });
   it('RLS : avec le contexte de A, la base refuse de lire les données de B même par requête directe', async () => {
-    const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await c.connect();
+    const c = await appClient();
     await c.query('BEGIN');
     await c.query(`SELECT set_config('app.user_id',$1,true), set_config('app.tenant_id',$2,true), set_config('app.role','admin',true)`, [A.ids.admin, A.id]);
     const rows = (await c.query('SELECT DISTINCT tenant_id FROM memberships')).rows.map((r) => r.tenant_id);
@@ -111,16 +109,14 @@ describe('isolation multi-établissements', () => {
     expect(forged.rows[0].n).toBe(0);
   });
   it('RLS : un utilisateur ne peut pas s\'auto-promouvoir Super Admin', async () => {
-    const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await c.connect();
+    const c = await appClient();
     await c.query('BEGIN');
     await c.query(`SELECT set_config('app.user_id',$1,true), set_config('app.tenant_id',$2,true), set_config('app.role','student',true)`, [A.ids.s1, A.id]);
     await expect(c.query('UPDATE users SET is_super_admin = true WHERE id = $1', [A.ids.s1])).rejects.toThrow(/forbidden_column_update/);
     await c.query('ROLLBACK'); await c.end();
   });
   it('RLS : un admin ne peut pas changer sa propre formule commerciale', async () => {
-    const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await c.connect();
+    const c = await appClient();
     await c.query('BEGIN');
     await c.query(`SELECT set_config('app.user_id',$1,true), set_config('app.tenant_id',$2,true), set_config('app.role','admin',true)`, [A.ids.admin, A.id]);
     await expect(c.query(`UPDATE tenants SET quota_overrides = '{"max_students":99999}' WHERE id = $1`, [A.id])).rejects.toThrow(/forbidden_column_update/);
@@ -168,5 +164,20 @@ describe('verrouillage anti force brute', () => {
     for (let i = 0; i < 8; i++) await a.post('/api/auth/login', { email: 's2@ecole-b.test', password: 'mauvais-mdp-xx' });
     const r = await a.post('/api/auth/login', { email: 's2@ecole-b.test', password: 'Password-123456' });
     expect(r.status).toBe(423);
+  });
+});
+
+describe('durcissement base de données', () => {
+  it('aucune fonction FoSyCo n\'est exécutable par un rôle sans droits (ex. API de données Supabase)', async () => {
+    const c = new pg.Client({ connectionString: process.env.DATABASE_OWNER_URL });
+    await c.connect();
+    await c.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='probe_anon') THEN CREATE ROLE probe_anon NOLOGIN; END IF; END $$`);
+    const exposed = (await c.query(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND has_function_privilege('probe_anon', p.oid, 'EXECUTE')
+        AND p.proname NOT IN (SELECT e.extname FROM pg_extension e) AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`)).rows.map((r) => r.proname);
+    const tables = (await c.query(`SELECT count(*)::int AS n FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND has_table_privilege('probe_anon', c.oid, 'SELECT')`)).rows[0].n;
+    await c.end();
+    expect(exposed).toEqual([]);
+    expect(tables).toBe(0);
   });
 });

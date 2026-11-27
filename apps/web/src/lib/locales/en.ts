@@ -244,5 +244,6 @@ export const en: Record<string, string> = {
   'feature.text_mode': 'Text mode', 'feature.voice_mode': 'Voice mode', 'feature.avatar_mode': 'Avatar mode', 'feature.custom_scenarios': 'Custom scenarios',
   'feature.white_label': 'White label', 'feature.analytics_export': 'Statistics export',
   'usage.ai_tokens': 'AI tokens', 'usage.simulation_started': 'Simulations', 'usage.evaluation': 'Evaluations', 'usage.stt_requests': 'Transcriptions', 'usage.tts_chars': 'Characters synthesised',
+  'banner.aiNotHosted': 'This online version does not host an AI model yet: interviews, reports and analyses are unavailable for now. Profile, resources, history and administration work normally.',
   'banner.aiDown': 'The AI service is temporarily unavailable. Interviews will resume once it\'s back; your history remains available.',
 };

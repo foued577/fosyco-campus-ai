@@ -1,7 +1,10 @@
 import pg from 'pg';
 import { config } from '../config.js';
 
-export const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: 20, idleTimeoutMillis: 30_000 });
+export const pool = new pg.Pool({
+  connectionString: config.DATABASE_URL, max: config.DB_POOL_MAX, idleTimeoutMillis: 30_000,
+  ssl: config.DB_SSL ? { rejectUnauthorized: false } : undefined,
+});
 
 export type Db = pg.PoolClient;
 
@@ -22,6 +25,9 @@ export async function withDb<T>(ctx: DbContext, fn: (db: Db) => Promise<T>): Pro
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // Hébergeurs à pooler (Supabase) : on endosse le rôle applicatif pour la durée de la transaction.
+    // Nom de rôle validé par la configuration (regex) : pas d'injection possible.
+    if (config.DB_SET_ROLE) await client.query(`SET LOCAL ROLE ${config.DB_SET_ROLE}`);
     await client.query(
       `SELECT set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true),
               set_config('app.role', $3, true), set_config('app.is_super', $4, true)`,

@@ -7,7 +7,7 @@ import { hashPassword } from '../auth/crypto.js';
 
 /** Données de référence (idempotent). Exécuté avec le rôle propriétaire. */
 export async function seedReference(ownerUrl = config.DATABASE_OWNER_URL, log = console.log) {
-  const c = new pg.Client({ connectionString: ownerUrl });
+  const c = new pg.Client({ connectionString: ownerUrl, ssl: config.DB_SSL ? { rejectUnauthorized: false } : undefined });
   await c.connect();
   try {
     await c.query('BEGIN');

@@ -83,15 +83,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { me, logout, refresh } = useAuth();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
-  const [aiDown, setAiDown] = useState(false);
+  const [aiDown, setAiDown] = useState<false | 'down' | 'not_hosted'>(false);
   const role = me?.role; const isSuper = me?.isSuper;
   const tenant = me?.tenant;
   const wl = tenant?.branding?.white_label && tenant.entitlements.features.white_label;
 
   useEffect(() => {
-    if (role !== 'student') return;
+    if (!role) return;
     let live = true;
-    const check = () => api.get<{ ai: { available: boolean } }>('/system/status').then((s) => live && setAiDown(!s.ai.available)).catch(() => {});
+    const check = () => api.get<{ ai: { available: boolean; hosted: boolean } }>('/system/status')
+      .then((s) => live && setAiDown(s.ai.available ? false : s.ai.hosted ? 'down' : 'not_hosted')).catch(() => {});
     check(); const id = setInterval(check, 60_000);
     return () => { live = false; clearInterval(id); };
   }, [role]);
@@ -166,7 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-md border border-line" aria-label="Menu">{I('M3 6h18M3 12h18M3 18h18')}</button>
           <Logo compact />
         </div>
-        {aiDown && <div className="border-b border-saffron/50 bg-saffron-soft px-5 py-2.5 text-sm" role="status">{t('banner.aiDown')}</div>}
+        {aiDown && <div className="border-b border-saffron/50 bg-saffron-soft px-5 py-2.5 text-sm" role="status">{t(aiDown === 'not_hosted' ? 'banner.aiNotHosted' : 'banner.aiDown')}</div>}
         <main id="main" className="mx-auto max-w-6xl px-5 py-8 lg:px-10">{children}</main>
       </div>
     </div>

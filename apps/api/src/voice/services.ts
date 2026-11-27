@@ -19,12 +19,17 @@ async function ping(url: string) {
 }
 
 export async function voiceStatus() {
-  if (!config.VOICE_ENABLED) return { enabled: false, stt: false, tts: false };
-  const [stt, tts] = await Promise.all([ping(trim(config.WHISPER_URL) + '/'), ping(trim(config.PIPER_URL) + '/voices')]);
-  return { enabled: true, stt, tts };
+  if (!config.VOICE_ENABLED) return { enabled: false, stt: false, tts: false, hosted: { stt: false, tts: false } };
+  const hosted = { stt: Boolean(config.WHISPER_URL), tts: Boolean(config.PIPER_URL) };
+  const [stt, tts] = await Promise.all([
+    hosted.stt ? ping(trim(config.WHISPER_URL) + '/') : Promise.resolve(false),
+    hosted.tts ? ping(trim(config.PIPER_URL) + '/voices') : Promise.resolve(false),
+  ]);
+  return { enabled: true, stt, tts, hosted };
 }
 
 export async function transcribe(audio: Buffer, mime: string, filename: string): Promise<string> {
+  if (!config.WHISPER_URL) throw unavailable('stt_unavailable');
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(audio)], { type: mime }), filename);
   form.append('language', 'fr');
@@ -41,6 +46,7 @@ export async function transcribe(audio: Buffer, mime: string, filename: string):
 }
 
 export async function synthesize(text: string, voice: string): Promise<ArrayBuffer> {
+  if (!config.PIPER_URL) throw unavailable('tts_unavailable');
   let r: Response;
   try {
     const c = new AbortController(); const t = setTimeout(() => c.abort(), 60_000);

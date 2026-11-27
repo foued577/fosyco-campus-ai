@@ -5,7 +5,8 @@ import { requireRole, requireAuth, dbFor, ctxOf } from '../auth/middleware.js';
 import { assertFeature, assertSimulationQuota, recordUsage } from '../lib/quotas.js';
 import { runTurn, closeSimulation, enqueueEvaluation } from '../ai/engine.js';
 import { INTERVIEWERS } from '../ai/prompts.js';
-import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { HttpError, badRequest, conflict, forbidden, notFound, unavailable } from '../lib/errors.js';
+import { config } from '../config.js';
 import { logger } from '../lib/logger.js';
 
 export const simulationsRouter = Router();
@@ -21,6 +22,8 @@ simulationsRouter.post('/', requireRole('student'), ah(async (req, res) => {
     mode: z.enum(['text', 'voice', 'avatar']), interviewer_id: z.enum(INTERVIEWERS.map((i) => i.id) as [string, ...string[]]).optional(),
     assignment_id: uuid.optional(),
   }), req.body);
+  // IA non hébergée : on refuse avant de créer la simulation (pas de quota consommé pour rien)
+  if (config.AI_PROVIDER === 'none') throw unavailable('ai_unavailable');
   const sim = await dbFor(req, async (db) => {
     const profile = (await db.query('SELECT completed FROM student_profiles WHERE user_id=$1', [req.auth!.userId])).rows[0];
     if (!profile?.completed) throw badRequest('profile_required');

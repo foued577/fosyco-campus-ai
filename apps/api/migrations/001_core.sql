@@ -4,7 +4,7 @@
 -- contenant des données d'établissement.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS citext;
+CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;
 
 -- ---------------------------------------------------------------------------
 -- Contexte de requête : positionné par l'API au début de chaque transaction

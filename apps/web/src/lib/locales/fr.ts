@@ -262,5 +262,6 @@ export const fr: Record<string, string> = {
   'usage.ai_tokens': 'Jetons IA', 'usage.simulation_started': 'Simulations', 'usage.evaluation': 'Évaluations', 'usage.stt_requests': 'Transcriptions', 'usage.tts_chars': 'Caractères synthétisés',
 
   // --- Bannières de service
+  'banner.aiNotHosted': 'Cette version en ligne n\'héberge pas encore de modèle d\'IA : les entretiens, rapports et analyses sont indisponibles pour le moment. Profil, ressources, historique et administration fonctionnent normalement.',
   'banner.aiDown': 'Le service d\'IA est momentanément indisponible. Les entretiens reprendront dès son retour ; votre historique reste accessible.',
 };

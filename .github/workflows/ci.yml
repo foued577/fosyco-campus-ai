@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rôles et base de test
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -c "CREATE ROLE fosyco_owner LOGIN PASSWORD 'owner_dev_pw' CREATEDB CREATEROLE;"
+          psql -h localhost -U postgres -c "CREATE ROLE fosyco_app LOGIN PASSWORD 'app_dev_pw' NOSUPERUSER NOBYPASSRLS;"
+          psql -h localhost -U postgres -c "GRANT fosyco_app TO fosyco_owner;"
+          psql -h localhost -U postgres -c "CREATE DATABASE fosyco_test OWNER fosyco_owner;"
+      - run: npm ci
+      - name: Tests API (connexion directe)
+        run: npm test -w apps/api
+      - name: Tests API (mode pooler / SET ROLE, comme sur Supabase)
+        run: npm test -w apps/api
+        env:
+          TEST_SET_ROLE: "1"
+      - name: Typecheck et build
+        run: npm run build -w apps/api && npm run build -w apps/web

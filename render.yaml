@@ -1,0 +1,55 @@
+# Render Blueprint — API FoSyCo Campus AI (offre gratuite)
+# Render → New → Blueprint → sélectionner ce dépôt. Les secrets (sync: false) sont demandés à la création.
+services:
+  - type: web
+    name: fosyco-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build -w apps/api
+    startCommand: cd apps/api && node dist/server.js
+    healthCheckPath: /api/health
+    # Déploie seulement quand la CI GitHub (tests) est passée
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: PUBLIC_URL            # ex. https://fosyco-campus-ai.pages.dev
+        sync: false
+      - key: ALLOWED_ORIGINS       # même valeur que PUBLIC_URL
+        sync: false
+      - key: DATABASE_URL          # pooler Supabase (session, port 5432) — voir docs/HEBERGEMENT.md
+        sync: false
+      - key: DATABASE_OWNER_URL
+        sync: false
+      - key: DB_SET_ROLE
+        value: fosyco_app
+      - key: DB_SSL
+        value: "true"
+      - key: DB_POOL_MAX
+        value: "8"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: PROXY_SHARED_SECRET   # à recopier à l'identique dans Cloudflare Pages
+        generateValue: true
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
+      - key: SUPER_ADMIN_PASSWORD
+        sync: false
+      # IA non hébergée pour cette première version publique (aucun serveur IA gratuit)
+      - key: AI_PROVIDER
+        value: none
+      - key: WHISPER_URL
+        value: ""
+      - key: PIPER_URL
+        value: ""
+      - key: DOCUMENT_MAX_MB
+        value: "2"
+      - key: DOCUMENT_MAX_COUNT
+        value: "3"
+      - key: SMTP_URL
+        sync: false

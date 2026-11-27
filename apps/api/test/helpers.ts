@@ -51,3 +51,12 @@ export async function createTenant(slug: string, plan: 'starter' | 'professional
   const me = async (a: Agent) => (await a.get('/api/auth/me')).body;
   return { id: t.body.id as string, sup, admin, coach, s1, s2, ids: { s1: (await me(s1)).user.id, s2: (await me(s2)).user.id, coach: (await me(coach)).user.id, admin: (await me(admin)).user.id } };
 }
+
+/** Connexion SQL brute « comme l'application » : rôle fosyco_app direct ou endossé (mode pooler) */
+export async function appClient() {
+  const pg = (await import('pg')).default;
+  const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await c.connect();
+  if (process.env.DB_SET_ROLE) await c.query(`SET ROLE ${process.env.DB_SET_ROLE}`);
+  return c;
+}

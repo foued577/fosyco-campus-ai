@@ -2,7 +2,7 @@ import { withDb, type Db, type DbContext } from '../db/pool.js';
 import { notFound, conflict } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import { recordUsage } from '../lib/quotas.js';
-import { chatJson, chatStream, type ChatMessage } from './ollama.js';
+import { chatJson, chatStream, type ChatMessage } from './provider.js';
 import {
   CLOSING_INSTRUCTION, CRITERIA, END_MARKER, EVALUATION_JSON_SCHEMA, INTERVIEWERS, STUDENT_ENDED_INSTRUCTION,
   evaluationOutput, evaluationPrompt, interviewerSystemPrompt, normalize, openingInstruction, profileSchema,
