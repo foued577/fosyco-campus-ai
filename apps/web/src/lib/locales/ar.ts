@@ -18,6 +18,7 @@ export const ar: Record<string, string> = {
   'status.done': 'منجز', 'status.cancelled': 'ملغى', 'status.ready': 'جاهز', 'status.failed': 'فشل',
 
   'error.generic': 'حدث خطأ. حاول مجددًا بعد لحظات.',
+  'error.api_unreachable': 'خادم التطبيق غير متاح. حاول بعد دقيقة (قد يكون قيد التشغيل).',
   'error.network_error': 'تعذّر الاتصال بالخادم. تحقّق من اتصالك بالإنترنت.',
   'error.invalid_credentials': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
   'error.account_locked': 'محاولات كثيرة: الحساب مقفل لمدة 15 دقيقة.',

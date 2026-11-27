@@ -12,14 +12,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const m = await api.get<Me>('/auth/me');
-      setMe(m);
+      setMe(m && typeof m === 'object' && 'user' in m ? m : null);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) setMe(null); else throw e;
+      // Session absente ou API injoignable : on affiche l'application en mode déconnecté
+      setMe(null);
+      if (!(e instanceof ApiError)) console.error(e);
     } finally { setLoading(false); }
   }, []);
   useEffect(() => { refresh().catch(() => setLoading(false)); }, [refresh]);
   // Langue préférée du compte appliquée à la connexion
-  useEffect(() => { if (me?.user.locale) { try { if (!localStorage.getItem('fsc_lang')) setLang(me.user.locale); } catch { /* ignore */ } } }, [me?.user.locale, setLang]);
+  useEffect(() => { if (me?.user?.locale) { try { if (!localStorage.getItem('fsc_lang')) setLang(me.user.locale); } catch { /* ignore */ } } }, [me?.user.locale, setLang]);
   const logout = async () => { await api.post('/auth/logout'); setMe(null); };
   return <Ctx.Provider value={{ me, loading, refresh, logout }}>{children}</Ctx.Provider>;
 }

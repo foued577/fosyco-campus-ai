@@ -19,6 +19,8 @@ async function request<T>(method: string, url: string, body?: unknown, isForm = 
     throw new ApiError(res.status, j.error ?? `http_${res.status}`, j.details);
   }
   if (ct.includes('json')) return res.json();
+  // Une route /api qui renvoie du HTML = proxy mal configuré : erreur explicite plutôt qu'un plantage
+  if (ct.includes('text/html')) throw new ApiError(502, 'api_unreachable');
   return (await res.blob()) as T;
 }
 

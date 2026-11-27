@@ -20,6 +20,7 @@ export const fr: Record<string, string> = {
 
   // --- Erreurs
   'error.generic': 'Une erreur est survenue. Réessayez dans un instant.',
+  'error.api_unreachable': 'Le serveur de l\'application est injoignable. Réessayez dans une minute (il peut être en cours de démarrage).',
   'error.network_error': 'Connexion au serveur impossible. Vérifiez votre connexion internet.',
   'error.invalid_credentials': 'E-mail ou mot de passe incorrect.',
   'error.account_locked': 'Trop de tentatives : le compte est verrouillé 15 minutes.',

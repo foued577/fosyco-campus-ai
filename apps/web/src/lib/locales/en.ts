@@ -18,6 +18,7 @@ export const en: Record<string, string> = {
   'status.done': 'Done', 'status.cancelled': 'Cancelled', 'status.ready': 'Ready', 'status.failed': 'Failed',
 
   'error.generic': 'Something went wrong. Please try again in a moment.',
+  'error.api_unreachable': 'The application server is unreachable. Try again in a minute (it may be starting up).',
   'error.network_error': 'Can\'t reach the server. Check your internet connection.',
   'error.invalid_credentials': 'Incorrect email or password.',
   'error.account_locked': 'Too many attempts: the account is locked for 15 minutes.',
