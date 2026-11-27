@@ -39,7 +39,7 @@ export async function seedReference(ownerUrl = config.DATABASE_OWNER_URL, log = 
       const h = await hashPassword(config.SUPER_ADMIN_PASSWORD);
       await c.query(
         `INSERT INTO users (email, password_hash, display_name, is_super_admin) VALUES ($1,$2,'FoSyCo Super Admin',true)
-         ON CONFLICT (email) DO UPDATE SET is_super_admin = true`,
+         ON CONFLICT (email) DO UPDATE SET is_super_admin = true, password_hash = EXCLUDED.password_hash, status = 'active', failed_logins = 0, locked_until = NULL`,
         [config.SUPER_ADMIN_EMAIL, h],
       );
       log(`✔ Super Admin : ${config.SUPER_ADMIN_EMAIL}`);
