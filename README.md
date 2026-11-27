@@ -41,7 +41,7 @@ Connectez-vous avec le compte Super Admin défini dans `.env`, créez un établi
 ## Tests
 
 ```bash
-npm test               # 53 tests d'intégration sur une vraie base PostgreSQL (base fosyco_test)
+npm test               # 54 tests d'intégration sur une vraie base PostgreSQL (base fosyco_test)
 npm run e2e -w apps/web # 5 tests de bout en bout Playwright (voir docs/VALIDATION.md)
 ```
 
@@ -55,3 +55,4 @@ Voir [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) : un serveur (16 Go de RAM recomma
 - [Déploiement, sauvegardes, mises à jour](docs/DEPLOYMENT.md)
 - [Licences des composants, modèles, voix et avatars](docs/LICENSES.md)
 - [Rapport de validation](docs/VALIDATION.md)
+- [Hébergement gratuit (Cloudflare Pages, Render, Supabase)](docs/HEBERGEMENT.md)
