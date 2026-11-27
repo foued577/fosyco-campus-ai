@@ -90,7 +90,7 @@ La ligne `eval rate` donne le débit en jetons par seconde. Une réplique d'entr
 |---|---|
 | `DOMAIN` | Nom de domaine public (HTTPS automatique) |
 | `OWNER_DB_PASSWORD` / `APP_DB_PASSWORD` | Rôle propriétaire (migrations) et rôle applicatif soumis à la RLS |
-| `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Compte FoSyCo créé au premier démarrage (12 caractères minimum) |
+| `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` | Compte FoSyCo créé au premier démarrage (10 caractères minimum) |
 | `OLLAMA_MODEL` | Modèle IA (défaut `qwen2.5:7b-instruct`, Apache-2.0) |
 | `AI_MAX_CONCURRENCY` | Générations IA simultanées |
 | `WHISPER_MODEL` | `base`, `small` (défaut) ou `medium` |

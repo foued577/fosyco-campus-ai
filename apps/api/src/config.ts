@@ -34,7 +34,7 @@ const schema = z.object({
   MAIL_FROM: z.string().default('FoSyCo Campus AI <no-reply@localhost>'),
 
   SUPER_ADMIN_EMAIL: z.string().email().optional(),
-  SUPER_ADMIN_PASSWORD: z.string().min(12).optional(),
+  SUPER_ADMIN_PASSWORD: z.string().min(10).optional(),
   LOG_LEVEL: z.string().default('info'),
   /** Requêtes API par minute et par session (ou par IP si non connecté) */
   RATE_LIMIT_PER_MINUTE: z.coerce.number().default(300),
