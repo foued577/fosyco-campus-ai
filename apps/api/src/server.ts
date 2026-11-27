@@ -5,6 +5,11 @@ import { pool } from './db/pool.js';
 
 const app = createApp();
 import { resumePendingEvaluations } from './ai/engine.js';
+import { migrate } from './db/migrate.js';
+import { seedReference } from './db/seed.js';
+// Au démarrage : migrations + données de référence + compte Super Admin depuis .env (idempotent)
+await migrate(undefined, (m) => logger.info(m));
+await seedReference(undefined, (m) => logger.info(m));
 resumePendingEvaluations().then((n) => n && logger.info(`${n} évaluation(s) en attente relancée(s)`)).catch((err) => logger.warn({ err }, 'resume failed'));
 import { withAnon } from './db/pool.js';
 // Purge quotidienne selon la durée de conservation de chaque établissement
