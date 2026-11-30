@@ -52,7 +52,10 @@ function piperSpeakerPatch(): Plugin {
     transform(code, id) {
       if (!id.includes('piper-tts-web') || !id.endsWith('piper-tts-web.js')) return null;
       if (!code.includes(needle)) throw new Error('piper-tts-web : choix du locuteur introuvable, vérifier la mise à jour de la bibliothèque');
-      return code.replace(needle, 'const speakerId = globalThis.__FOSYCO_PIPER_SPEAKER ?? 0;');
+      const speed = 'const lengthScale = __privateGet(this, _modelConfig).inference.length_scale;';
+      if (!code.includes(speed)) throw new Error('piper-tts-web : réglage du débit introuvable, vérifier la mise à jour de la bibliothèque');
+      return code.replace(needle, 'const speakerId = globalThis.__FOSYCO_PIPER_SPEAKER ?? 0;')
+        .replace(speed, 'const lengthScale = __privateGet(this, _modelConfig).inference.length_scale * (globalThis.__FOSYCO_PIPER_LENGTH ?? 1);');
     },
   };
 }

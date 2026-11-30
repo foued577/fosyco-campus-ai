@@ -9,7 +9,7 @@
 import { TtsSession } from '@mintplex-labs/piper-tts-web';
 import type { VoiceGender } from './speech';
 
-type LocalVoice = { id: 'fr_FR-siwis-medium' | 'fr_FR-mls-medium'; speaker?: number };
+type LocalVoice = { id: 'fr_FR-siwis-medium' | 'fr_FR-mls-medium'; speaker?: number; length?: number };
 /**
  * fr_FR-gilles-low (voix masculine locale) est un modèle d'ancienne génération (130 symboles)
  * incompatible avec le phonémiseur WebAssembly : on utilise un locuteur masculin de
@@ -28,7 +28,11 @@ const WASM_PATHS = {
 export type Progress = { loaded: number; total: number };
 
 let current: { voice: string; session: Promise<TtsSession> } | null = null;
-const setSpeaker = (n: number | undefined) => { (globalThis as { __FOSYCO_PIPER_SPEAKER?: number }).__FOSYCO_PIPER_SPEAKER = n ?? 0; };
+const setSpeaker = (n: number | undefined, length?: number) => {
+  const g = globalThis as { __FOSYCO_PIPER_SPEAKER?: number; __FOSYCO_PIPER_LENGTH?: number };
+  g.__FOSYCO_PIPER_SPEAKER = n ?? 0;
+  g.__FOSYCO_PIPER_LENGTH = length ?? 1; // > 1 : débit plus posé
+};
 
 /** Prépare (télécharge si nécessaire) la voix ; la promesse se résout quand elle est prête. */
 export function prepareLocalVoice(gender: VoiceGender, onProgress?: (p: Progress) => void): Promise<TtsSession> {
@@ -55,13 +59,13 @@ function prepareVoiceId(voice: LocalVoice['id'], onProgress?: (p: Progress) => v
 export async function synthesizeLocal(gender: VoiceGender, text: string): Promise<Blob> {
   const v = LOCAL_VOICES[gender];
   const session = await prepareVoiceId(v.id);
-  setSpeaker(v.speaker);
+  setSpeaker(v.speaker, v.length);
   return session.predict(text);
 }
 
 /** Diagnostic (choix des voix) : synthèse avec un modèle et un locuteur précis. */
-export async function synthesizeWith(voice: LocalVoice['id'], speaker: number, text: string): Promise<Blob> {
+export async function synthesizeWith(voice: LocalVoice['id'], speaker: number, text: string, length = 1): Promise<Blob> {
   const session = await prepareVoiceId(voice);
-  setSpeaker(speaker);
+  setSpeaker(speaker, length);
   return session.predict(text);
 }

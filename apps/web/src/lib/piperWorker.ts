@@ -5,19 +5,24 @@
  * Messages reçus : { id, kind: 'prepare' | 'speak', gender, text? }
  * Messages envoyés : { id, ok: true, audio? } | { id, ok: false, error } | { kind: 'progress', ratio }
  */
-import { prepareLocalVoice, synthesizeLocal } from './piperLocal';
+import { prepareLocalVoice, synthesizeLocal, synthesizeWith } from './piperLocal';
 import type { VoiceGender } from './speech';
 
-type Req = { id: number; kind: 'prepare' | 'speak'; gender: VoiceGender; text?: string };
+type Req = { id: number; kind: 'prepare' | 'speak' | 'speakWith'; gender: VoiceGender; text?: string;
+  /** Diagnostic (choix des voix) : modèle, locuteur et débit précis */
+  voice?: 'fr_FR-siwis-medium' | 'fr_FR-mls-medium'; speaker?: number; length?: number };
 
 self.onmessage = async (e: MessageEvent<Req>) => {
-  const { id, kind, gender, text } = e.data;
+  const { id, kind, gender, text, voice, speaker, length } = e.data;
   try {
     if (kind === 'prepare') {
       await prepareLocalVoice(gender, (p) => self.postMessage({ kind: 'progress', ratio: p.loaded / p.total }));
       self.postMessage({ id, ok: true });
     } else {
-      const wav = await (await synthesizeLocal(gender, text ?? '')).arrayBuffer();
+      const blob = kind === 'speakWith' && voice
+        ? await synthesizeWith(voice, speaker ?? 0, text ?? '', length ?? 1)
+        : await synthesizeLocal(gender, text ?? '');
+      const wav = await blob.arrayBuffer();
       self.postMessage({ id, ok: true, audio: wav }, { transfer: [wav] });
     }
   } catch (err) {

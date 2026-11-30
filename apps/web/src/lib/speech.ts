@@ -30,6 +30,10 @@ export class Speaker {
   /** Téléchargement de la voix locale : progression (0..1), puis null quand c'est terminé ou abandonné */
   onLocalProgress?: (ratio: number | null) => void;
   private prefetch: { text: string; audio: Promise<ArrayBuffer> } | null = null;
+  /** Préparation de la voix naturelle en cours : on l'attend (un peu) plutôt que de changer de voix en cours de réponse */
+  private localPending: Promise<void> | null = null;
+  /** Lecture en cours (file occupée), distincte de « son audible » qui pilote l'avatar */
+  private busy = false;
 
   constructor(private gender: VoiceGender, private opts: { server?: boolean } = {}) {}
 
@@ -43,10 +47,11 @@ export class Speaker {
   /** Prépare la voix Piper du navigateur (à appeler pour les modes vocal et avatar). */
   prepareNaturalVoice() {
     if (this.opts.server || this.localReady || this.localFailed || !Speaker.localSupported()) return;
-    import('./piperClient')
+    this.localPending = import('./piperClient')
       .then((m) => m.prepareVoice(this.gender, (r) => this.onLocalProgress?.(r)))
       .then(() => { this.localReady = true; this.onLocalProgress?.(null); })
-      .catch(() => { this.localFailed = true; this.onLocalProgress?.(null); });
+      .catch(() => { this.localFailed = true; this.onLocalProgress?.(null); })
+      .finally(() => { this.localPending = null; });
   }
 
   /** À appeler depuis un geste utilisateur (politique d'autoplay des navigateurs) */
@@ -77,7 +82,7 @@ export class Speaker {
 
   stop() {
     this.stopped = true; this.generation++;
-    this.queue = []; this.pending = ''; this.prefetch = null;
+    this.queue = []; this.pending = ''; this.prefetch = null; this.busy = false;
     try { this.source?.stop(); } catch { /* déjà arrêté */ }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.setPlaying(false);
@@ -97,11 +102,17 @@ export class Speaker {
   private setPlaying(v: boolean) { if (this.playing !== v) { this.playing = v; this.onSpeakingChange?.(v); } }
 
   private async pump() {
-    if (this.playing || this.stopped) return;
+    if (this.busy || this.stopped) return;
     const text = this.queue.shift();
     if (!text) return;
-    this.setPlaying(true);
+    this.busy = true;
     const gen = this.generation;
+    // Voix naturelle encore en préparation (modèle déjà téléchargé : quelques secondes) : on l'attend
+    // jusqu'à 8 s pour ne pas commencer avec la voix du système puis en changer au milieu de la réponse.
+    if (this.localPending && !this.opts.server) {
+      await Promise.race([this.localPending, new Promise((r) => setTimeout(r, 8000))]);
+      if (gen !== this.generation) { this.busy = false; return; }
+    }
     const engine = this.opts.server && !this.serverFailed && this.ctx ? 'server'
       : this.localReady && !this.localFailed && this.ctx ? 'local' : 'browser';
     try {
@@ -113,9 +124,11 @@ export class Speaker {
       if (gen === this.generation) await this.playBrowser(text, gen).catch(() => {});
     }
     this.source = null;
+    this.busy = false;
     if (gen !== this.generation) return;
-    this.setPlaying(false);
     if (this.queue.length) this.pump();
+    // Petite pause entre deux phrases : l'avatar ne « décroche » pas si la suivante arrive aussitôt
+    else setTimeout(() => { if (!this.busy && !this.queue.length) this.setPlaying(false); }, 250);
   }
 
   /** Audio d'une phrase ; la phrase suivante est synthétisée pendant la lecture de celle-ci. */
@@ -146,6 +159,7 @@ export class Speaker {
       src.buffer = audio; src.connect(this.analyser!);
       src.onended = () => resolve();
       this.source = src; src.start();
+      this.setPlaying(true); // l'avatar parle quand le son démarre, pas pendant le calcul
     });
   }
 
@@ -156,9 +170,19 @@ export class Speaker {
       u.lang = 'fr-FR'; u.rate = 1;
       const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith('fr'));
       if (voices.length) u.voice = voices.find((v) => /female|femme|amelie|audrey|marie|julie/i.test(v.name) === (this.gender === 'female')) ?? voices[0];
-      // Repli : pas d'accès au signal audio, on anime la bouche au rythme des mots
-      let iv: ReturnType<typeof setInterval> | null = setInterval(() => { this.fallbackLevel = 0.25 + Math.random() * 0.55; }, 90);
+      // Pas d'accès au signal audio de la voix du système : la bouche s'ouvre à chaque mot prononcé
+      // (événements « boundary »). Sans ces événements (voix en ligne), rythme syllabique approximatif.
+      let lastWord = 0, sawBoundary = false;
+      let iv: ReturnType<typeof setInterval> | null = null;
       const end = () => { if (iv) clearInterval(iv); iv = null; this.fallbackLevel = 0; resolve(); };
+      u.onstart = () => {
+        this.setPlaying(true);
+        iv = setInterval(() => {
+          const since = performance.now() - lastWord;
+          this.fallbackLevel = sawBoundary ? Math.max(0, 0.75 - since / 260) : 0.2 + Math.random() * 0.45;
+        }, 40);
+      };
+      u.onboundary = (e) => { if (e.name === 'word') { sawBoundary = true; lastWord = performance.now(); } };
       u.onend = end; u.onerror = end;
       if (gen !== this.generation) return end();
       window.speechSynthesis.speak(u);

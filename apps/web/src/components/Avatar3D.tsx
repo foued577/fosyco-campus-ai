@@ -178,6 +178,8 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
     let blinkT = 1 + Math.random() * 2, blink = 0;
     let sacT = 0; const gaze = new THREE.Vector2(), gazeTo = new THREE.Vector2();
     let vowel = 0, vowelT = 0, open = 0, raf = 0, prev = performance.now(), nodT = 0;
+    // Énergie de la voix : « act » suit la parole lentement (gestes), « beat » marque les syllabes accentuées
+    let act = 0, avg = 0;
     const vowelW = new Float32Array(VOWELS.length);
 
     const tick = (now: number) => {
@@ -230,11 +232,14 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
         nodT += dt;
         const breathe = Math.sin(t * 1.35) * 0.012;
         const nod = st === 'listening' ? Math.max(0, Math.sin(nodT * 1.7)) ** 6 * 0.08 : 0;
-        const talk = st === 'speaking' ? Math.sin(t * 2.2) * 0.025 + lvl * 0.035 : 0;
-        pose(rig['Bip01 Spine2'], breathe, st === 'speaking' ? Math.sin(t * 0.8) * 0.02 : 0, 0);
+        act += (lvl - act) * Math.min(1, dt * (lvl > act ? 6 : 1.6));
+        avg += (lvl - avg) * Math.min(1, dt * 3);
+        const beat = Math.max(0, lvl - avg) * 0.09; // accent : la tête « appuie » sur les syllabes fortes
+        const talk = act * Math.sin(t * 2.1) * 0.02 + beat;
+        pose(rig['Bip01 Spine2'], breathe, act * Math.sin(t * 0.8) * 0.02, 0);
         pose(rig['Bip01 Neck'], nod * 0.4 + Math.sin(t * 0.6) * 0.012, Math.sin(t * 0.37) * 0.03, 0);
         pose(rig['Bip01 Head'], nod * 0.6 + talk + (st === 'thinking' ? -0.05 : 0),
-          Math.sin(t * 0.45) * 0.045 + gx * 0.08 + (st === 'speaking' ? Math.sin(t * 1.05) * 0.03 : 0),
+          Math.sin(t * 0.45) * 0.045 + gx * 0.08 + act * Math.sin(t * 1.05) * 0.03,
           Math.sin(t * 0.29) * 0.02 + (st === 'thinking' ? 0.06 : st === 'listening' ? -0.035 : 0));
       }
       renderer.render(scene, camera);
