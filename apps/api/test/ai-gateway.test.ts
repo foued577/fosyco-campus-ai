@@ -57,6 +57,8 @@ describe('passerelle : texte', () => {
     expect(j.choices[0].message.content).toBe('Bonjour, présentez-vous.');
     expect(j.usage.total_tokens).toBe(15);
     expect(calls[0].input.max_tokens).toBe(1024);
+    expect(calls[0].input.max_completion_tokens).toBe(1024);
+    expect(calls[0].input.chat_template_kwargs).toEqual({ enable_thinking: false });
   });
   it('accepte aussi le format de résultat compatible OpenAI', async () => {
     const { env: e } = env(() => ({ choices: [{ message: { content: 'Texte' } }] }));

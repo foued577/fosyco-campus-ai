@@ -18,14 +18,15 @@ export interface GatewayEnv { AI?: AiBinding; PROXY_SHARED_SECRET?: string }
 
 export const STT_MODEL = '@cf/openai/whisper-large-v3-turbo';
 export const TTS_MODEL = '@cf/myshell-ai/melotts';
-/** Modèles de texte autorisés : on évite qu'une mauvaise configuration épuise le quota du jour. */
+/**
+ * Modèles de texte autorisés : on évite qu'une mauvaise configuration épuise le quota du jour.
+ * Catalogue vérifié le 30/11/2026 (24 modèles retirés par Cloudflare le 20/11/2026, dont MeloTTS).
+ */
 export const CHAT_MODELS = new Set([
   '@cf/google/gemma-4-26b-a4b-it',
-  '@cf/qwen/qwen3-30b-a3b-fp8',
   '@cf/mistralai/mistral-small-3.1-24b-instruct',
   '@cf/openai/gpt-oss-20b',
   '@cf/zai-org/glm-4.7-flash',
-  '@cf/meta/llama-3.1-8b-instruct-fp8',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
 ]);
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
@@ -109,7 +110,13 @@ async function chat(request: Request, env: GatewayEnv): Promise<Response> {
     const schema = JSON.stringify(b.response_format?.json_schema?.schema ?? {});
     messages.unshift({ role: 'system', content: `Réponds uniquement avec un objet JSON valide, sans texte autour ni bloc de code, conforme à ce schéma JSON : ${schema}` });
   }
-  const input = { messages, temperature: b.temperature ?? 0.7, max_tokens: Math.min(b.max_tokens ?? (wantsJson ? 8192 : 1024), 8192) };
+  const maxTokens = Math.min(b.max_tokens ?? (wantsJson ? 8192 : 1024), 8192);
+  const input: Record<string, unknown> = {
+    messages, temperature: b.temperature ?? 0.7, max_tokens: maxTokens, max_completion_tokens: maxTokens,
+    // Entretien et évaluation n'ont pas besoin du mode « réflexion » : il ralentit chaque réponse
+    // et consomme le quota gratuit sans rien montrer à l'étudiant.
+    chat_template_kwargs: { enable_thinking: false },
+  };
   const id = `chatcmpl-${Date.now().toString(36)}`;
 
   if (b.stream && !wantsJson) {
