@@ -60,5 +60,7 @@ services:
         value: "2"
       - key: DOCUMENT_MAX_COUNT
         value: "3"
+      # E-mails : Render Free bloque les ports SMTP. Ajouter dans le tableau de bord Render :
+      # BREVO_API_KEY (secret), MAIL_FROM « FoSyCo Campus AI <adresse vérifiée dans Brevo> », MAIL_REPLY_TO.
       - key: SMTP_URL
         sync: false

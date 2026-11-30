@@ -24,6 +24,8 @@ Voix de l'interlocuteur : voix française du navigateur (voir § 6)
 | Supabase Free | 500 Mo de base ; **pause après 7 jours sans activité** ; **aucune sauvegarde automatique** ; 2 projets actifs | Sauvegardes manuelles à faire (§ 5). Si le projet est mis en pause, il faut le réactiver dans le tableau de bord. |
 | Cloudflare Pages Free | 500 builds/mois ; les appels à `/api` (Pages Functions) comptent dans les 100 000 requêtes/jour de Workers Free | Suffisant pour démarrer. Les pages et fichiers statiques sont illimités. |
 | Cloudflare Workers AI | **10 000 neurones/jour**, remis à zéro à 00:00 UTC (1 h à Paris). Sur l'offre Workers Free, au-delà, les appels échouent : **aucune facturation possible** | Un entretien texte complet avec son évaluation consomme environ 100 à 300 neurones (mesuré le 30/11/2026 : 317 neurones pour tous les tests du jour). Quota atteint : message « quota gratuit du jour atteint », la progression est conservée. |
+| Render Free (e-mails) | **Ports SMTP 25, 465 et 587 bloqués** depuis le 26/09/2025 | Envoi par l'API HTTPS de Brevo (§ 6 bis). |
+| Brevo Free | **300 e-mails/jour**, sans carte. Une adresse Gmail ne peut pas être authentifiée : Brevo remplace l'expéditeur par une adresse `@brevosend.com` | Le nom affiché reste « FoSyCo Campus AI » ; les réponses vont à `MAIL_REPLY_TO`. Un domaine à vous (payant) supprimerait ce remplacement. |
 | Cloudflare R2 | Offre gratuite de 10 Go, mais **un moyen de paiement est demandé** à l'activation | **Non utilisé.** Les documents des étudiants restent en base, limités à 2 Mo et 3 fichiers par étudiant. |
 
 Pour passer à une version payante plus tard, aucune reconstruction n'est nécessaire : il suffit de changer d'offre chez chaque fournisseur, ou de pointer `DATABASE_URL`, `AI_PROVIDER` et `OLLAMA_URL` vers d'autres services.
@@ -117,6 +119,21 @@ conditions Workers AI avant d'accueillir de vrais étudiants.
 - **Serveur IA privé** (votre machine ou un serveur loué) derrière un tunnel HTTPS protégé par jeton : `AI_PROVIDER=ollama`, `OLLAMA_URL=https://…`, `OLLAMA_AUTH_HEADER=Bearer …`. N'exposez jamais Ollama sans protection.
 - **Serveur ou API compatible OpenAI** (vLLM, llama.cpp, fournisseur externe) : `AI_PROVIDER=openai`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`. Vérifiez au préalable les conditions de traitement des données d'étudiants.
 - **Voix serveur Piper** (mêmes voix qu'en local) : un serveur Piper joignable en HTTPS, puis `PIPER_URL=https://…`.
+
+## 6 bis. E-mails (invitations, mot de passe oublié)
+
+Sans configuration, aucun e-mail n'est envoyé : l'interface affiche les liens à transmettre soi-même.
+Pour envoyer automatiquement, gratuitement :
+
+1. Créez un compte gratuit sur brevo.com (sans carte bancaire).
+2. *Senders, domains & dedicated IPs* → *Senders* → ajoutez et validez votre adresse d'expéditeur (lien reçu par e-mail).
+3. *SMTP & API* → *API Keys* → *Generate a new API key*. Copiez-la (elle ne s'affiche qu'une fois).
+4. Render → fosyco-api → *Environment* : `BREVO_API_KEY` = la clé (vous seul la saisissez),
+   `MAIL_FROM` = `FoSyCo Campus AI <votre adresse validée>`, `MAIL_REPLY_TO` = votre adresse. Enregistrez (redéploiement automatique).
+5. Testez : *Mot de passe oublié* avec votre adresse, ou une invitation vers une adresse à vous.
+
+Un échec d'envoi (clé invalide, quota du jour atteint) n'interrompt rien : le lien reste affiché à l'écran et
+l'erreur est notée dans les journaux Render (« mail delivery failed », sans destinataire ni contenu).
 
 ## 7. Mettre à jour l'application
 

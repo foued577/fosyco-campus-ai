@@ -64,6 +64,9 @@ const schema = z.object({
 
   // --- Divers ----------------------------------------------------------------
   SMTP_URL: z.string().optional(),
+  /** Clé d'API Brevo (envoi par HTTPS, utilisable sur Render Free) ; prioritaire sur SMTP_URL */
+  BREVO_API_KEY: z.string().trim().min(10).optional().or(z.literal('').transform(() => undefined)),
+  MAIL_REPLY_TO: z.string().trim().optional().transform((v) => v || undefined),
   MAIL_FROM: z.string().default('FoSyCo Campus AI <no-reply@fosyco.invalid>'),
   SUPER_ADMIN_EMAIL: z.string().email().optional(),
   SUPER_ADMIN_PASSWORD: z.string().min(10).optional(),
