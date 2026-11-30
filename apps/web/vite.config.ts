@@ -61,6 +61,8 @@ export default defineConfig({
   plugins: [piperSpeakerPatch(), react(), tailwindcss(), piperRuntime()],
   server: { port: 5173, proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: false } } },
   build: { chunkSizeWarningLimit: 900 },
+  // Fil de la voix Piper (src/lib/piperWorker.ts) : format ES (imports à la demande) et même correctif
+  worker: { format: 'es', plugins: () => [piperSpeakerPatch()] },
   // Bibliothèque chargée à la demande : pas de pré-optimisation qui casserait l'import dynamique d'ONNX Runtime
   optimizeDeps: { exclude: ['@mintplex-labs/piper-tts-web', 'onnxruntime-web'] },
 });

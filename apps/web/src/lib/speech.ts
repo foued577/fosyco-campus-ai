@@ -35,14 +35,16 @@ export class Speaker {
 
   static localSupported() {
     return typeof window !== 'undefined' && typeof WebAssembly === 'object' && typeof Worker !== 'undefined'
-      && typeof navigator.storage?.getDirectory === 'function';
+      && typeof navigator.storage?.getDirectory === 'function'
+      // Écriture du cache de modèle depuis le fil de calcul (OPFS)
+      && typeof (globalThis as { FileSystemFileHandle?: { prototype: object } }).FileSystemFileHandle?.prototype === 'object';
   }
 
   /** Prépare la voix Piper du navigateur (à appeler pour les modes vocal et avatar). */
   prepareNaturalVoice() {
     if (this.opts.server || this.localReady || this.localFailed || !Speaker.localSupported()) return;
-    import('./piperLocal')
-      .then((m) => m.prepareLocalVoice(this.gender, (p) => this.onLocalProgress?.(p.loaded / p.total)))
+    import('./piperClient')
+      .then((m) => m.prepareVoice(this.gender, (r) => this.onLocalProgress?.(r)))
       .then(() => { this.localReady = true; this.onLocalProgress?.(null); })
       .catch(() => { this.localFailed = true; this.onLocalProgress?.(null); });
   }
@@ -127,8 +129,9 @@ export class Speaker {
 
   private async synth(text: string, engine: 'server' | 'local'): Promise<ArrayBuffer> {
     if (engine === 'local') {
-      const m = await import('./piperLocal');
-      return (await m.synthesizeLocal(this.gender, text)).arrayBuffer();
+      // Calcul dans un fil séparé : l'animation de l'avatar n'est jamais bloquée
+      const m = await import('./piperClient');
+      return m.speakToWav(this.gender, text);
     }
     const res = await fetch('/api/voice/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-fosyco-csrf': '1' }, body: JSON.stringify({ text, voice: this.gender }) });
     if (!res.ok) throw new Error('tts');
