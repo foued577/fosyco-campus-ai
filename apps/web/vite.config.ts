@@ -39,8 +39,26 @@ function piperRuntime(): Plugin {
   };
 }
 
+/**
+ * piper-tts-web force le locuteur 0 des modèles multi-locuteurs. On rend ce choix réglable
+ * (globalThis.__FOSYCO_PIPER_SPEAKER, posé par src/lib/piperLocal.ts) pour utiliser une voix
+ * masculine du modèle fr_FR-mls-medium. Le build échoue si le code attendu n'est plus trouvé.
+ */
+function piperSpeakerPatch(): Plugin {
+  const needle = 'const speakerId = 0;';
+  return {
+    name: 'fosyco-piper-speaker',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.includes('piper-tts-web') || !id.endsWith('piper-tts-web.js')) return null;
+      if (!code.includes(needle)) throw new Error('piper-tts-web : choix du locuteur introuvable, vérifier la mise à jour de la bibliothèque');
+      return code.replace(needle, 'const speakerId = globalThis.__FOSYCO_PIPER_SPEAKER ?? 0;');
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), piperRuntime()],
+  plugins: [piperSpeakerPatch(), react(), tailwindcss(), piperRuntime()],
   server: { port: 5173, proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: false } } },
   build: { chunkSizeWarningLimit: 900 },
   // Bibliothèque chargée à la demande : pas de pré-optimisation qui casserait l'import dynamique d'ONNX Runtime

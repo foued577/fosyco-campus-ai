@@ -9,9 +9,15 @@
 import { TtsSession } from '@mintplex-labs/piper-tts-web';
 import type { VoiceGender } from './speech';
 
-export const LOCAL_VOICES: Record<VoiceGender, 'fr_FR-siwis-medium' | 'fr_FR-gilles-low'> = {
-  female: 'fr_FR-siwis-medium',
-  male: 'fr_FR-gilles-low',
+type LocalVoice = { id: 'fr_FR-siwis-medium' | 'fr_FR-mls-medium'; speaker?: number };
+/**
+ * fr_FR-gilles-low (voix masculine locale) est un modèle d'ancienne génération (130 symboles)
+ * incompatible avec le phonémiseur WebAssembly : on utilise un locuteur masculin de
+ * fr_FR-mls-medium (Multilingual LibriSpeech, CC BY 4.0).
+ */
+export const LOCAL_VOICES: Record<VoiceGender, LocalVoice> = {
+  female: { id: 'fr_FR-siwis-medium' },
+  male: { id: 'fr_FR-mls-medium', speaker: 0 },
 };
 const WASM_PATHS = {
   onnxWasm: '/tts/ort/',
@@ -22,10 +28,14 @@ const WASM_PATHS = {
 export type Progress = { loaded: number; total: number };
 
 let current: { voice: string; session: Promise<TtsSession> } | null = null;
+const setSpeaker = (n: number | undefined) => { (globalThis as { __FOSYCO_PIPER_SPEAKER?: number }).__FOSYCO_PIPER_SPEAKER = n ?? 0; };
 
 /** Prépare (télécharge si nécessaire) la voix ; la promesse se résout quand elle est prête. */
 export function prepareLocalVoice(gender: VoiceGender, onProgress?: (p: Progress) => void): Promise<TtsSession> {
-  const voice = LOCAL_VOICES[gender];
+  return prepareVoiceId(LOCAL_VOICES[gender].id, onProgress);
+}
+
+function prepareVoiceId(voice: LocalVoice['id'], onProgress?: (p: Progress) => void): Promise<TtsSession> {
   if (current?.voice === voice) return current.session;
   // La bibliothèque réutilise une instance unique même si la voix change : on la réinitialise.
   (TtsSession as unknown as { _instance: TtsSession | null })._instance = null;
@@ -43,6 +53,15 @@ export function prepareLocalVoice(gender: VoiceGender, onProgress?: (p: Progress
 
 /** Synthèse d'une phrase : renvoie un WAV. */
 export async function synthesizeLocal(gender: VoiceGender, text: string): Promise<Blob> {
-  const session = await prepareLocalVoice(gender);
+  const v = LOCAL_VOICES[gender];
+  const session = await prepareVoiceId(v.id);
+  setSpeaker(v.speaker);
+  return session.predict(text);
+}
+
+/** Diagnostic (choix des voix) : synthèse avec un modèle et un locuteur précis. */
+export async function synthesizeWith(voice: LocalVoice['id'], speaker: number, text: string): Promise<Blob> {
+  const session = await prepareVoiceId(voice);
+  setSpeaker(speaker);
   return session.predict(text);
 }
