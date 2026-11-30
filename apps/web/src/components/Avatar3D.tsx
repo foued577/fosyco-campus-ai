@@ -42,6 +42,8 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
+    // Le canevas suit la taille de son cadre (sinon il s'affiche à sa taille en pixels et déborde)
+    Object.assign(renderer.domElement.style, { width: '100%', height: '100%', display: 'block' });
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
