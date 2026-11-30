@@ -17,6 +17,7 @@ export interface AiBinding { run(model: string, input: Record<string, unknown>):
 export interface GatewayEnv { AI?: AiBinding; PROXY_SHARED_SECRET?: string }
 
 export const STT_MODEL = '@cf/openai/whisper-large-v3-turbo';
+/** Retiré par Cloudflare le 20/11/2026 (erreur 5028) : la synthèse via la passerelle n'est plus utilisée. */
 export const TTS_MODEL = '@cf/myshell-ai/melotts';
 /**
  * Modèles de texte autorisés : on évite qu'une mauvaise configuration épuise le quota du jour.

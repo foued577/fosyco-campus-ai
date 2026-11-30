@@ -52,8 +52,10 @@ services:
         value: "@cf/google/gemma-4-26b-a4b-it"
       - key: WHISPER_URL
         value: https://fosyco-campus-ai.pages.dev/internal/ai/whisper
+      # Synthèse vocale serveur : désactivée. MeloTTS (seul modèle français de Workers AI) a été
+      # retiré par Cloudflare le 20/11/2026 ; l'interface utilise alors la voix française du navigateur.
       - key: PIPER_URL
-        value: https://fosyco-campus-ai.pages.dev/internal/ai/piper
+        value: ""
       - key: DOCUMENT_MAX_MB
         value: "2"
       - key: DOCUMENT_MAX_COUNT
