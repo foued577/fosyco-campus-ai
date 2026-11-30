@@ -33,9 +33,17 @@ Depuis le retrait de MeloTTS par Cloudflare (20/11/2026), la voix de l'interlocu
 Les modèles sont téléchargés par le navigateur depuis Hugging Face (dépôt `diffusionstudio/piper-voices`), une seule fois (environ 60 à 75 Mo), puis conservés dans le stockage privé du navigateur.
 
 ## Avatars
-Les quatre personnages (Claire Morel, Karim Haddad, Hélène Vasseur, Samuel Nkoulou) sont **entièrement générés par le code** de FoSyCo (Three.js, géométrie procédurale). Aucun modèle 3D, aucune texture ni aucune photographie tierce : aucune licence d'avatar à respecter. Les noms et visages sont fictifs.
 
-Les avatars photoréalistes n'ont pas été retenus. Les modèles humains prêts à l'emploi viennent soit de services fermés ou payants, soit de banques d'images aux conditions d'usage commercial incertaines.
+Les quatre interlocuteurs (Claire Morel, Karim Haddad, Hélène Vasseur, Samuel Nkoulou) utilisent des personnages de la bibliothèque **Microsoft Rocketbox**, publiée sous **licence MIT** (Copyright (c) 2020 Microsoft) : usage commercial autorisé, sans frais. La licence MIT impose de joindre l'avis de copyright et de licence : il est servi avec les modèles (`/avatars/LICENSE-Microsoft-Rocketbox.txt`) et doit aussi figurer dans les mentions légales.
+
+| Interlocuteur | Personnage Rocketbox | Fichier |
+|---|---|---|
+| Claire Morel | Business_Female_04 | `apps/web/public/avatars/claire.glb` |
+| Hélène Vasseur | Business_Female_02 | `apps/web/public/avatars/helene.glb` |
+| Karim Haddad | Business_Male_06 | `apps/web/public/avatars/karim.glb` |
+| Samuel Nkoulou | Business_Male_05 | `apps/web/public/avatars/samuel.glb` |
+
+Conversion : FBX « _facial » → GLB avec Blender (bpy 5.3, GPL ; seul le résultat est distribué, pas Blender), puis compression avec glTF-Transform (MIT) : textures WebP 1024 px, géométrie meshopt, 36 expressions conservées (15 visèmes, clignements, regard, sourcils, sourire, mâchoire). Scripts : `tools/avatars/`. Les noms et rôles d'interlocuteurs sont fictifs.
 
 ## Bibliothèques (extrait)
 
