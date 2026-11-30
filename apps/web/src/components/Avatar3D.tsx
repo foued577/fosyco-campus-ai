@@ -74,10 +74,12 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
       const w = el.clientWidth || 1, h = el.clientHeight || 1;
       renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
       if (!ready) return;
-      // Cadrage « buste » : tête et épaules, un peu plus large sur un écran étroit
-      const target = headPos.clone().addScaledVector(up, -0.13);
-      const dist = (camera.aspect < 0.8 ? 1.25 : 1.0) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.2;
-      camera.position.copy(target).addScaledVector(fwd, dist).addScaledVector(up, 0.03);
+      // Cadrage « buste » : visage dans le tiers supérieur, épaules visibles ; plus large sur écran étroit.
+      // headPos = milieu des yeux. Hauteur de champ visée : 0,58 m (0,75 m en portrait).
+      const frameH = camera.aspect < 0.8 ? 0.75 : 0.58;
+      const target = headPos.clone().addScaledVector(up, -0.12);
+      const dist = frameH / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      camera.position.copy(target).addScaledVector(fwd, dist).addScaledVector(up, 0.02);
       camera.lookAt(target);
       key.position.copy(target).addScaledVector(fwd, 1.2).addScaledVector(right, 0.9).addScaledVector(up, 0.8);
       fill.position.copy(target).addScaledVector(fwd, 1.0).addScaledVector(right, -1.2);
@@ -121,11 +123,16 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
       scene.add(model);
       model.updateMatrixWorld(true);
 
-      // Orientation du personnage : du centre de la tête vers le nez
+      // Repère du visage : milieu des yeux (le pivot de l'os de la tête est à la base du crâne)
       const head = boneOf(model, 'Bip01 Head'), nose = boneOf(model, 'Bip01 MNose');
-      head?.getWorldPosition(headPos);
-      if (head && nose) {
-        const n = nose.getWorldPosition(new THREE.Vector3()).sub(headPos); n.y = 0;
+      const eyes = [boneOf(model, 'Bip01 LEye'), boneOf(model, 'Bip01 REye')].filter(Boolean) as THREE.Object3D[];
+      const faceCenter = () => {
+        if (eyes.length) { headPos.set(0, 0, 0); for (const e of eyes) headPos.add(e.getWorldPosition(new THREE.Vector3())); headPos.divideScalar(eyes.length); }
+        else head?.getWorldPosition(headPos);
+      };
+      faceCenter();
+      if (nose) {
+        const n = nose.getWorldPosition(new THREE.Vector3()).sub(head ? head.getWorldPosition(new THREE.Vector3()) : headPos); n.y = 0;
         if (n.lengthSq() > 1e-8) fwd.copy(n.normalize());
       }
       right.crossVectors(up, fwd).normalize();
@@ -147,7 +154,7 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
         const baseW = b.getWorldQuaternion(new THREE.Quaternion());
         rig[name] = { bone: b, base: b.quaternion.clone(), baseW, invBaseW: baseW.clone().invert() };
       }
-      head?.getWorldPosition(headPos);
+      faceCenter();
       ready = true; placeCamera(); setProgress(null);
     }, (e) => { if (e.total) setProgress(e.loaded / e.total); }, () => { if (!disposed) onErrorRef.current(); });
 
