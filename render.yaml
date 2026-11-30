@@ -41,12 +41,19 @@ services:
       - key: SUPER_ADMIN_PASSWORD
         sync: false
       # IA non hébergée pour cette première version publique (aucun serveur IA gratuit)
+      # IA et voix : passerelle Cloudflare Workers AI (offre gratuite, 10 000 neurones/jour,
+      # aucune facturation possible sur l'offre Workers Free). Authentifiée par PROXY_SHARED_SECRET.
+      # Mettre AI_PROVIDER=none et vider les URL pour désactiver.
       - key: AI_PROVIDER
-        value: none
+        value: openai
+      - key: OPENAI_BASE_URL
+        value: https://fosyco-campus-ai.pages.dev/internal/ai/v1
+      - key: OPENAI_MODEL
+        value: "@cf/google/gemma-4-26b-a4b-it"
       - key: WHISPER_URL
-        value: ""
+        value: https://fosyco-campus-ai.pages.dev/internal/ai/whisper
       - key: PIPER_URL
-        value: ""
+        value: https://fosyco-campus-ai.pages.dev/internal/ai/piper
       - key: DOCUMENT_MAX_MB
         value: "2"
       - key: DOCUMENT_MAX_COUNT
