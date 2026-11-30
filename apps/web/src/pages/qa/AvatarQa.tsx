@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { speakWithVoice } from '../../lib/piperClient';
 import type { AvatarState } from '../../components/Avatar3D';
 
 const Avatar3D = lazy(() => import('../../components/Avatar3D').then((m) => ({ default: m.Avatar3D })));
@@ -7,6 +8,46 @@ const PERSONAS = [
   { id: 'karim', gender: 'male' as const }, { id: 'samuel', gender: 'male' as const },
 ];
 const STATES: AvatarState[] = ['idle', 'listening', 'thinking', 'speaking'];
+const PHRASE = 'Bonjour, je suis votre conseiller. Pourriez-vous me présenter votre parcours, et expliquer pourquoi vous avez choisi cette formation en France ?';
+/** Voix candidates : féminine (siwis) et locuteurs masculins de MLS repérés par la hauteur de voix */
+const VOICES = [
+  { label: 'Féminine – siwis', voice: 'fr_FR-siwis-medium' as const, speaker: 0 },
+  ...[0, 5, 6, 13, 16].map((n) => ({ label: `Masculine – MLS ${n}`, voice: 'fr_FR-mls-medium' as const, speaker: n })),
+];
+
+function VoicePanel() {
+  const [busy, setBusy] = useState<string | null>(null);
+  const play = async (v: (typeof VOICES)[number], length: number) => {
+    const key = `${v.label}-${length}`; setBusy(key);
+    try {
+      const data = await speakWithVoice(v.voice, v.speaker, PHRASE, length);
+      const ctx = new AudioContext(); const buf = await ctx.decodeAudioData(data);
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
+      src.onended = () => { ctx.close(); setBusy(null); };
+    } catch (e) { console.warn('[QA] voix', e); setBusy(null); }
+  };
+  return (
+    <section className="mt-6 rounded-[22px] bg-white/5 p-4" data-qa="voices">
+      <h2 className="mb-1 font-bold">Écoute des voix</h2>
+      <p className="mb-3 text-sm text-paper/70">« {PHRASE} » — premier essai d'une voix : quelques secondes de téléchargement.</p>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {VOICES.map((v) => (
+          <li key={v.label} className="flex items-center justify-between gap-2 rounded bg-white/5 px-3 py-2">
+            <span>{v.label}</span>
+            <span className="flex gap-2">
+              {[1, 1.15].map((len) => (
+                <button key={len} disabled={busy !== null} onClick={() => play(v, len)} data-qa={`voice-${v.voice}-${v.speaker}-${len}`}
+                  className="rounded bg-paper px-2 py-1 text-sm text-ink disabled:opacity-40">
+                  {busy === `${v.label}-${len}` ? '…' : len === 1 ? 'Écouter' : 'Plus posé'}
+                </button>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /**
  * Page de contrôle qualité des avatars (rendu, posture, lèvres simulées).
@@ -35,6 +76,7 @@ export default function AvatarQa() {
           </div>
         ))}
       </div>
+      <VoicePanel />
     </main>
   );
 }

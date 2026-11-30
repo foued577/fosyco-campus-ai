@@ -26,11 +26,11 @@ function getWorker() {
   return worker;
 }
 
-function call(kind: 'prepare' | 'speak', gender: VoiceGender, text?: string) {
+function call(kind: 'prepare' | 'speak' | 'speakWith', gender: VoiceGender, text?: string, extra: Record<string, unknown> = {}) {
   const id = ++seq;
   return new Promise<ArrayBuffer | undefined>((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    getWorker().postMessage({ id, kind, gender, text });
+    getWorker().postMessage({ id, kind, gender, text, ...extra });
   });
 }
 
@@ -41,6 +41,13 @@ export async function prepareVoice(gender: VoiceGender, onProgress?: (ratio: num
 }
 export async function speakToWav(gender: VoiceGender, text: string): Promise<ArrayBuffer> {
   const audio = await call('speak', gender, text);
+  if (!audio) throw new Error('tts_empty');
+  return audio;
+}
+
+/** Écoute comparative des voix (page de contrôle qualité) */
+export async function speakWithVoice(voice: 'fr_FR-siwis-medium' | 'fr_FR-mls-medium', speaker: number, text: string, length = 1): Promise<ArrayBuffer> {
+  const audio = await call('speakWith', 'male', text, { voice, speaker, length });
   if (!audio) throw new Error('tts_empty');
   return audio;
 }
