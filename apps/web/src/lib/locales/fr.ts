@@ -178,7 +178,7 @@ export const fr: Record<string, string> = {
   'room.mic.unsupported': 'Votre navigateur ne permet pas l\'enregistrement audio. Écrivez votre réponse.',
   'room.interrupt': 'Interrompre', 'room.mute': 'Couper le son', 'room.unmute': 'Activer le son', 'room.switchText': 'Passer en texte',
   'room.editTranscript': 'Vérifiez la transcription avant d\'envoyer :', 'room.tips': 'Conseil : structurez vos réponses (idée, exemple concret, lien avec votre projet).',
-  'room.voice.preparing': 'Préparation de la voix naturelle : {pct} % (une seule fois sur cet appareil). La voix du navigateur est utilisée en attendant.', 'room.avatar.loading': 'Chargement de l\'avatar…', 'room.avatar.failed': 'L\'avatar 3D n\'a pas pu s\'afficher sur cet appareil : l\'entretien continue en mode vocal.',
+  'room.voice.preparing': 'Préparation de la voix naturelle : {pct} % (une seule fois sur cet appareil). La voix du navigateur est utilisée en attendant.', 'room.resynced': 'La connexion a été brièvement interrompue : l\'entretien reprend là où il s\'était arrêté. C\'est à vous de répondre.', 'room.avatar.loading': 'Chargement de l\'avatar…', 'room.avatar.failed': 'L\'avatar 3D n\'a pas pu s\'afficher sur cet appareil : l\'entretien continue en mode vocal.',
   'room.question': 'Question {n}', 'room.you': 'Vous',
 
   // --- Rapport

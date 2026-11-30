@@ -45,6 +45,21 @@ export default function Room() {
   const oral = mode !== 'text';
   const name = data?.simulation.interviewer.name ?? '';
 
+  /**
+   * Recale l'écran sur l'état enregistré par le serveur (après une coupure réseau ou un refus 409) :
+   * le serveur conserve ce que l'interlocuteur a déjà dit, l'écran doit le refléter.
+   * Renvoie qui doit parler ensuite.
+   */
+  const resync = useCallback(async (): Promise<'ai' | 'student' | 'ended'> => {
+    const d = await api.get<SimData>(`/simulations/${id}`);
+    setMessages(d.messages);
+    if (d.simulation.status !== 'in_progress') { setPhase('ended'); return 'ended'; }
+    const last = d.messages[d.messages.length - 1];
+    if (!last || last.role === 'student') return 'ai';
+    setPhase('student');
+    return 'student';
+  }, [id]);
+
   const runTurn = useCallback(async (body: { content?: string; input_mode?: 'text' | 'voice'; end?: boolean }) => {
     setError(null); setPhase('ai'); setStreaming('');
     const ctrl = new AbortController(); abort.current = ctrl;
@@ -56,10 +71,29 @@ export default function Room() {
       setPhase(r.ended ? 'ended' : 'student');
     } catch (e) {
       setStreaming('');
-      setError(e instanceof ApiError ? e : new ApiError(0, 'generic'));
+      const apiErr = e instanceof ApiError ? e : new ApiError(0, 'stream_interrupted');
+      if (!(e instanceof ApiError)) console.warn('[FoSyCo] flux de l\'entretien interrompu', e);
+      // Coupure en cours de réponse ou état désynchronisé : on reprend là où le serveur en est.
+      if (apiErr.status === 0 || apiErr.status === 409) {
+        try {
+          const next = await resync();
+          if (next === 'ended') return;
+          if (next === 'student') { setNotice(t('room.resynced')); return; }
+        } catch { /* on affiche l'erreur d'origine */ }
+      }
+      setError(apiErr);
       setPhase('ready');
     } finally { abort.current = null; }
-  }, [id]);
+  }, [id, resync, t]);
+
+  /** « Reprendre » : vérifie d'abord l'état réel, puis ne redemande une réplique que si c'est à l'IA de parler. */
+  const resume = async () => {
+    setError(null);
+    try {
+      const next = await resync();
+      if (next === 'ai') await runTurn({});
+    } catch (e) { setError(e instanceof ApiError ? e : new ApiError(0, 'network_error')); setPhase('ready'); }
+  };
 
   // Chargement
   useEffect(() => {
@@ -195,7 +229,7 @@ export default function Room() {
             {voicePrep !== null && <p className="text-sm text-ink-soft" role="status">{t('room.voice.preparing', { pct: Math.round(voicePrep * 100) })}</p>}
             {notice && <Notice tone="warn" action={<button className="text-sm font-bold" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Notice>}
             {error && (
-              <Notice tone="error" action={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => runTurn({})}>{t('room.resume')}</Button>{answered >= 2 && <Button size="sm" variant="ghost" onClick={forceFinish}>{t('room.end')}</Button>}</div>}>
+              <Notice tone="error" action={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={resume}>{t('room.resume')}</Button>{answered >= 2 && <Button size="sm" variant="ghost" onClick={forceFinish}>{t('room.end')}</Button>}</div>}>
                 {err(error)}
               </Notice>
             )}
@@ -208,7 +242,7 @@ export default function Room() {
             ) : needsStart ? (
               <Button size="lg" className="w-full" onClick={begin}>{messages.length ? t('room.resume') : t('practice.start')}</Button>
             ) : phase === 'ready' && lastIsStudent && !error ? (
-              <Button onClick={() => runTurn({})}>{t('room.resume')}</Button>
+              <Button onClick={resume}>{t('room.resume')}</Button>
             ) : (
               <>
                 {(speaking || phase === 'ai') && oral && <Button size="sm" variant="secondary" onClick={interrupt}>{t('room.interrupt')}</Button>}
