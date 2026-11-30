@@ -116,8 +116,9 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
           meshes.push(m);
           const mats = Array.isArray(m.material) ? m.material : [m.material];
           for (const mat of mats as THREE.MeshStandardMaterial[]) {
-            // Cheveux et cils (cartes à opacité) : découpe nette, pas de problème d'ordre de tri
-            if (mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
+            // Cheveux et cils (cartes à opacité) : fondu doux, dessinés après le visage, sans écrire la
+            // profondeur (une découpe nette laissait voir le bord rougeâtre des cartes de cils)
+            if (mat.transparent) { mat.depthWrite = false; mat.alphaTest = 0.02; mat.side = THREE.DoubleSide; m.renderOrder = 2; }
             mat.envMapIntensity = 0.8;
           }
         }
