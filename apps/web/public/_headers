@@ -11,3 +11,6 @@
 
 /tts/*
   Cache-Control: public, max-age=2592000
+
+/avatars/*
+  Cache-Control: public, max-age=2592000

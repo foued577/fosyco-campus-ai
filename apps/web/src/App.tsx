@@ -11,6 +11,9 @@ import { Privacy, LegalNotice } from './pages/public/Legal';
 
 // Pages authentifiées chargées à la demande (bundle initial léger pour le site vitrine)
 const StudentDashboard = lazy(() => import('./pages/student/Dashboard'));
+const AvatarQa = lazy(() => import('./pages/qa/AvatarQa'));
+/** Contrôle qualité des avatars : prévisualisations Cloudflare et développement local uniquement */
+const QA_HOST = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || /^[0-9a-z-]+\.fosyco-campus-ai\.pages\.dev$/.test(window.location.hostname));
 const Profile = lazy(() => import('./pages/student/Profile'));
 const Practice = lazy(() => import('./pages/student/Practice'));
 const Room = lazy(() => import('./pages/student/Room'));
@@ -64,6 +67,7 @@ function AppRoutes() {
       <BrandingSync />
       <Routes>
         <Route path="/" element={<Landing />} />
+        {QA_HOST && <Route path="/qa/avatars" element={<AvatarQa />} />}
         <Route path="/login" element={<Login />} />
         <Route path="/login/:slug" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
