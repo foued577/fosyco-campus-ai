@@ -27,6 +27,8 @@ export const en: Record<string, string> = {
   'error.account_locked': 'Too many attempts: the account is locked for 15 minutes.',
   'error.account_disabled': 'This account is disabled. Contact your institution.',
   'error.validation_error': 'Some fields are invalid.',
+  'error.ai_quota': 'Today\'s free AI quota has been reached. It resets every night at 00:00 UTC. Your progress is saved.',
+  'error.ai_invalid_output': 'The AI returned an unusable answer. Please try again.',
   'error.ai_unavailable': 'The AI service is temporarily unavailable. Your progress is saved: try again in a few minutes.',
   'error.ai_error': 'The AI service couldn\'t respond. Your progress is saved: try again.',
   'error.ai_busy': 'Many interviews are running. Try again in a minute.',

@@ -36,7 +36,7 @@ voiceRouter.post('/stt', student, upload.single('audio'), ah(async (req, res) =>
 voiceRouter.post('/tts', student, ah(async (req, res) => {
   const b = parse(z.object({ text: z.string().trim().min(1).max(1500), voice: z.enum(['female', 'male']).default('female') }), req.body);
   await dbFor(req, (db) => assertFeature(db, req.auth!.tenantId!, 'voice_mode'));
-  const wav = await synthesize(b.text, VOICES[b.voice]);
+  const { audio, contentType } = await synthesize(b.text, VOICES[b.voice]);
   await dbFor(req, (db) => recordUsage(db, req.auth!.tenantId!, req.auth!.userId, 'tts_chars', b.text.length));
-  res.set({ 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' }).send(Buffer.from(wav));
+  res.set({ 'Content-Type': contentType, 'Cache-Control': 'no-store' }).send(Buffer.from(audio));
 }));

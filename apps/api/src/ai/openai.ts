@@ -2,13 +2,18 @@ import { config } from '../config.js';
 import { unavailable } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
 import type { AiProvider } from './types.js';
+import { extractJson, internalAuthHeaders } from './internal.js';
 
 /**
  * Fournisseur compatible OpenAI (/v1/chat/completions) : serveur IA distant auto-hébergé
  * (vLLM, llama.cpp server, LM Studio, Ollama /v1) ou API externe. La clé reste côté serveur.
  */
 const url = (p: string) => `${config.OPENAI_BASE_URL}${p}`;
-const headers = () => ({ 'content-type': 'application/json', ...(config.OPENAI_API_KEY ? { authorization: `Bearer ${config.OPENAI_API_KEY}` } : {}) });
+const headers = () => ({
+  'content-type': 'application/json',
+  ...internalAuthHeaders(config.OPENAI_BASE_URL),
+  ...(config.OPENAI_API_KEY ? { authorization: `Bearer ${config.OPENAI_API_KEY}` } : {}),
+});
 
 async function post(body: object, signal: AbortSignal) {
   let res: Response;
@@ -20,9 +25,10 @@ async function post(body: object, signal: AbortSignal) {
     throw unavailable('ai_unavailable');
   }
   if (!res.ok) {
-    logger.warn({ status: res.status, text: (await res.text().catch(() => '')).slice(0, 300) }, 'openai-compatible error');
+    const text = (await res.text().catch(() => '')).slice(0, 300);
+    logger.warn({ status: res.status, text }, 'openai-compatible error');
     if (res.status === 404) throw unavailable('ai_model_missing', { model: config.OPENAI_MODEL });
-    if (res.status === 429) throw unavailable('ai_busy');
+    if (res.status === 429) throw unavailable(text.includes('daily_quota') ? 'ai_quota' : 'ai_busy');
     throw unavailable('ai_error');
   }
   return res;
@@ -59,7 +65,8 @@ export const openaiProvider: AiProvider = {
       response_format: { type: 'json_schema', json_schema: { name: 'result', schema } },
     }, opts.signal);
     const j = await res.json();
-    return { raw: j.choices?.[0]?.message?.content ?? '', model, tokens: j.usage?.total_tokens ?? 0 };
+    const content: string = j.choices?.[0]?.message?.content ?? '';
+    return { raw: extractJson(content) ?? content, model, tokens: j.usage?.total_tokens ?? 0 };
   },
   async health() {
     const model = config.OPENAI_MODEL;

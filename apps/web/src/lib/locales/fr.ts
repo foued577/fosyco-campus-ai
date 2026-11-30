@@ -29,6 +29,8 @@ export const fr: Record<string, string> = {
   'error.account_locked': 'Trop de tentatives : le compte est verrouillé 15 minutes.',
   'error.account_disabled': 'Ce compte est désactivé. Contactez votre établissement.',
   'error.validation_error': 'Certains champs sont invalides.',
+  'error.ai_quota': 'Le quota gratuit d\'IA du jour est atteint. Il se renouvelle chaque nuit à 1 h (heure de Paris). Votre progression est enregistrée.',
+  'error.ai_invalid_output': 'L\'IA a renvoyé une réponse inexploitable. Réessayez.',
   'error.ai_unavailable': 'Le service d\'IA est momentanément indisponible. Votre progression est enregistrée : réessayez dans quelques minutes.',
   'error.ai_error': 'Le service d\'IA n\'a pas pu répondre. Votre progression est enregistrée : réessayez.',
   'error.ai_busy': 'Beaucoup d\'entretiens sont en cours. Réessayez dans une minute.',
