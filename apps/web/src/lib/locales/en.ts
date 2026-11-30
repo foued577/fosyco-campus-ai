@@ -20,6 +20,7 @@ export const en: Record<string, string> = {
   'error.generic': 'Something went wrong. Please try again in a moment.',
   'error.csrf_origin': 'Request refused: this domain is not authorised by the server. The administrator must check PUBLIC_URL and ALLOWED_ORIGINS.',
   'error.csrf': 'Request refused by the security protection. Reload the page and try again.',
+  'error.api_starting': 'The server is starting up (it sleeps when nobody is using it). Try again in a few seconds.',
   'error.api_unreachable': 'The application server is unreachable. Try again in a minute (it may be starting up).',
   'error.network_error': 'Can\'t reach the server. Check your internet connection.',
   'error.invalid_credentials': 'Incorrect email or password.',

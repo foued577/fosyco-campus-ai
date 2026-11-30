@@ -22,6 +22,7 @@ export const fr: Record<string, string> = {
   'error.generic': 'Une erreur est survenue. Réessayez dans un instant.',
   'error.csrf_origin': 'Requête refusée : ce domaine n\'est pas autorisé par le serveur. L\'administrateur doit vérifier PUBLIC_URL et ALLOWED_ORIGINS.',
   'error.csrf': 'Requête refusée par la protection de sécurité. Rechargez la page puis réessayez.',
+  'error.api_starting': 'Le serveur démarre (il se met en veille quand personne ne l\'utilise). Réessayez dans quelques secondes.',
   'error.api_unreachable': 'Le serveur de l\'application est injoignable. Réessayez dans une minute (il peut être en cours de démarrage).',
   'error.network_error': 'Connexion au serveur impossible. Vérifiez votre connexion internet.',
   'error.invalid_credentials': 'E-mail ou mot de passe incorrect.',
