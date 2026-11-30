@@ -11,7 +11,9 @@ Navigateur ──HTTPS──► Cloudflare Pages (interface React + Pages Functi
                               ▼
                       Supabase PostgreSQL (offre Free, RLS multi-établissements)
 
-IA (Ollama/Qwen), whisper.cpp, Piper : NON hébergés dans cette version (voir § 6)
+Render ──HTTPS + secret partagé──► Cloudflare Pages /internal/ai/* ──liaison « AI »──► Workers AI
+                                   (texte : Gemma 4 26B · reconnaissance vocale : Whisper large-v3-turbo)
+Voix de l'interlocuteur : voix française du navigateur (voir § 6)
 ```
 
 ## 1. Limites des offres gratuites (vérifiées le 27/11/2026)
@@ -21,6 +23,7 @@ IA (Ollama/Qwen), whisper.cpp, Piper : NON hébergés dans cette version (voir �
 | Render Free | Mise en veille après 15 min sans trafic, environ 1 min pour se réveiller ; 750 h/mois ; disque éphémère | Le premier visiteur après une pause attend environ une minute. Aucun fichier n'est stocké sur le disque de Render. |
 | Supabase Free | 500 Mo de base ; **pause après 7 jours sans activité** ; **aucune sauvegarde automatique** ; 2 projets actifs | Sauvegardes manuelles à faire (§ 5). Si le projet est mis en pause, il faut le réactiver dans le tableau de bord. |
 | Cloudflare Pages Free | 500 builds/mois ; les appels à `/api` (Pages Functions) comptent dans les 100 000 requêtes/jour de Workers Free | Suffisant pour démarrer. Les pages et fichiers statiques sont illimités. |
+| Cloudflare Workers AI | **10 000 neurones/jour**, remis à zéro à 00:00 UTC (1 h à Paris). Sur l'offre Workers Free, au-delà, les appels échouent : **aucune facturation possible** | Un entretien texte complet avec son évaluation consomme environ 100 à 300 neurones (mesuré le 30/11/2026 : 317 neurones pour tous les tests du jour). Quota atteint : message « quota gratuit du jour atteint », la progression est conservée. |
 | Cloudflare R2 | Offre gratuite de 10 Go, mais **un moyen de paiement est demandé** à l'activation | **Non utilisé.** Les documents des étudiants restent en base, limités à 2 Mo et 3 fichiers par étudiant. |
 
 Pour passer à une version payante plus tard, aucune reconstruction n'est nécessaire : il suffit de changer d'offre chez chaque fournisseur, ou de pointer `DATABASE_URL`, `AI_PROVIDER` et `OLLAMA_URL` vers d'autres services.
@@ -88,15 +91,31 @@ Faites-le au moins une fois par semaine, et avant chaque mise à jour importante
 
 ## 6. Intelligence artificielle et voix
 
-| Fonction | Service requis | État en ligne |
+| Fonction | Service | État en ligne |
 |---|---|---|
-| Entretien, rapport, AI Study Project Analyzer | LLM (Ollama/Qwen ou API compatible OpenAI) | Non hébergé : un bandeau l'indique et le lancement d'une simulation est refusé proprement |
-| Mode vocal (reconnaissance) | whisper.cpp | Non hébergé : modes vocal et Avatar désactivés |
-| Voix de l'interlocuteur | Piper | Non hébergé (la voix du navigateur sert de repli) |
+| Entretien, rapport d'évaluation, AI Study Project Analyzer | Workers AI `@cf/google/gemma-4-26b-a4b-it` | ✅ Opérationnel (1er mot en ~1 s, rapport en ~1 min) |
+| Mode vocal (reconnaissance) | Workers AI `@cf/openai/whisper-large-v3-turbo` | ✅ Opérationnel |
+| Voix de l'interlocuteur | Voix française du navigateur | Serveur non hébergé : MeloTTS, seul modèle français de Workers AI, a été retiré par Cloudflare le 20/11/2026 |
 
-Aucun hébergeur gratuit sans carte bancaire ne peut faire tourner un modèle de 7 milliards de paramètres. Pour activer l'IA plus tard, il suffit de changer quelques variables sur Render, sans toucher au code :
+**Fonctionnement.** L'API n'appelle jamais Cloudflare avec une clé d'API : elle appelle la passerelle
+`https://<projet>.pages.dev/internal/ai/…` (fichiers `apps/web/functions/internal/ai/[[path]].ts` et
+`apps/web/proxy/ai-gateway.ts`), qui utilise la **liaison Workers AI** du projet Pages (Settings → Bindings →
+Workers AI, nom `AI`). La passerelle exige le secret `PROXY_SHARED_SECRET` (déjà partagé entre Render et
+Cloudflare) ; l'API ne joint ce secret qu'aux URL du domaine de `PUBLIC_URL`. Le mode « réflexion » du modèle
+est désactivé (latence et quota) et seuls quelques modèles sont autorisés (liste blanche).
+
+**Variables Render** (dans `render.yaml`) : `AI_PROVIDER=openai`,
+`OPENAI_BASE_URL=https://fosyco-campus-ai.pages.dev/internal/ai/v1`, `OPENAI_MODEL=@cf/google/gemma-4-26b-a4b-it`,
+`WHISPER_URL=https://fosyco-campus-ai.pages.dev/internal/ai/whisper`, `PIPER_URL` vide.
+Pour couper l'IA : `AI_PROVIDER=none` et URL vides.
+
+**Données.** Cloudflare indique une conservation nulle (« zero data retention ») pour ces modèles et ne les
+entraîne pas sur les données des clients ; à mentionner dans la politique de confidentialité (sous-traitant).
+
+**Autres options sans changer le code :**
 - **Serveur IA privé** (votre machine ou un serveur loué) derrière un tunnel HTTPS protégé par jeton : `AI_PROVIDER=ollama`, `OLLAMA_URL=https://…`, `OLLAMA_AUTH_HEADER=Bearer …`. N'exposez jamais Ollama sans protection.
 - **Serveur ou API compatible OpenAI** (vLLM, llama.cpp, fournisseur externe) : `AI_PROVIDER=openai`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`. Vérifiez au préalable les conditions de traitement des données d'étudiants.
+- **Voix serveur Piper** (mêmes voix qu'en local) : un serveur Piper joignable en HTTPS, puis `PIPER_URL=https://…`.
 
 ## 7. Mettre à jour l'application
 

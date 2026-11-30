@@ -35,7 +35,7 @@ export default function SuperOverview() {
   const aiState = sys.data ? stateOf(sys.data.ai.available, sys.data.ai.hosted) : 'down';
   const aiExtra = aiState === 'off'
     ? t('super.system.offHint')
-    : ai ? [ai.provider && `${t('super.system.provider')} : ${ai.provider}`, ai.model && `${t('super.system.model')} : ${ai.model}${ai.reachable && !ai.modelInstalled ? ` (${t('super.system.missing')})` : ''}`,
+    : ai ? [ai.provider && `${t('super.system.provider')} : ${ai.model?.startsWith('@cf/') ? 'Cloudflare Workers AI' : ai.provider}`, ai.model && `${t('super.system.model')} : ${ai.model}${ai.reachable && !ai.modelInstalled ? ` (${t('super.system.missing')})` : ''}`,
       ai.queue && `${ai.queue.active} actif(s), ${ai.queue.queued} en file`].filter(Boolean).join(' · ') : undefined;
   return (
     <div className="space-y-6">

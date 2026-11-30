@@ -261,7 +261,7 @@ export const fr: Record<string, string> = {
   'super.licenses': 'Licences', 'super.license.add': 'Nouvelle licence', 'super.license.start': 'Début', 'super.license.end': 'Fin', 'super.license.seats': 'Places', 'super.license.notes': 'Notes',
   'super.stats.tenants': 'Établissements actifs', 'super.stats.students': 'Étudiants', 'super.stats.sims': 'Simulations ce mois-ci', 'super.stats.evals': 'Évaluations', 'super.stats.avg': 'Score moyen', 'super.stats.sales': 'Nouvelles demandes',
   'super.monthly': 'Simulations par mois', 'super.usage': 'Consommation ce mois-ci', 'super.sales.notes': 'Notes internes', 'super.sales.createTenant': 'Créer l\'espace',
-  'super.users.disable': 'Désactiver', 'super.system.ai': 'Moteur d\'IA', 'super.system.stt': 'Reconnaissance vocale (whisper.cpp)', 'super.system.tts': 'Synthèse vocale (Piper)',
+  'super.users.disable': 'Désactiver', 'super.system.ai': 'Moteur d\'IA', 'super.system.stt': 'Reconnaissance vocale (Whisper)', 'super.system.tts': 'Synthèse vocale serveur',
   'super.system.off': 'Non hébergé', 'super.system.offHint': 'Aucun serveur d\'IA configuré pour la version en ligne (AI_PROVIDER=none).', 'super.system.provider': 'Fournisseur', 'super.system.ok': 'Opérationnel', 'super.system.down': 'Injoignable', 'super.system.model': 'Modèle', 'super.system.missing': 'non installé',
   'feature.text_mode': 'Mode texte', 'feature.voice_mode': 'Mode vocal', 'feature.avatar_mode': 'Mode Avatar', 'feature.custom_scenarios': 'Scénarios personnalisés',
   'feature.white_label': 'Marque blanche', 'feature.analytics_export': 'Export des statistiques',
