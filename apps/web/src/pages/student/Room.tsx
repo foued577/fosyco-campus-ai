@@ -28,6 +28,7 @@ export default function Room() {
   const [draftFromVoice, setDraftFromVoice] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState('');
+  const [voicePrep, setVoicePrep] = useState<number | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [needsStart, setNeedsStart] = useState(false);
@@ -63,13 +64,20 @@ export default function Room() {
   // Chargement
   useEffect(() => {
     let live = true;
-    api.get<SimData>(`/simulations/${id}`).then((d) => {
+    Promise.all([
+      api.get<SimData>(`/simulations/${id}`),
+      api.get<{ tts?: boolean }>('/voice/status').catch(() => ({ tts: false })),
+    ]).then(([d, voiceStatus]) => {
       if (!live) return;
       if (d.simulation.status !== 'in_progress') { nav(`/app/report/${id}`, { replace: true }); return; }
       setData(d); setMessages(d.messages);
-      const sp = new Speaker(d.simulation.interviewer.gender);
+      // Voix serveur si elle est hébergée ; sinon Piper dans le navigateur (sans message d'erreur :
+      // c'est le fonctionnement prévu), avec la voix du système en attendant le téléchargement.
+      const sp = new Speaker(d.simulation.interviewer.gender, { server: Boolean(voiceStatus.tts) });
       sp.onSpeakingChange = setSpeaking;
       sp.onFallback = () => setNotice(t('error.tts_unavailable'));
+      sp.onLocalProgress = (r) => live && setVoicePrep(r);
+      if (d.simulation.mode !== 'text') sp.prepareNaturalVoice();
       speaker.current = sp;
       const last = d.messages[d.messages.length - 1];
       const needAi = !last || last.role === 'student';
@@ -184,6 +192,7 @@ export default function Room() {
           <div className="flex-1">{transcript}</div>
 
           <div className="sticky bottom-0 mt-6 space-y-3 bg-paper pb-2 pt-3">
+            {voicePrep !== null && <p className="text-sm text-ink-soft" role="status">{t('room.voice.preparing', { pct: Math.round(voicePrep * 100) })}</p>}
             {notice && <Notice tone="warn" action={<button className="text-sm font-bold" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Notice>}
             {error && (
               <Notice tone="error" action={<div className="flex gap-2"><Button size="sm" variant="secondary" onClick={() => runTurn({})}>{t('room.resume')}</Button>{answered >= 2 && <Button size="sm" variant="ghost" onClick={forceFinish}>{t('room.end')}</Button>}</div>}>

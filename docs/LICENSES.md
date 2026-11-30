@@ -18,6 +18,17 @@ Vérifiées le 26/11/2026. Toutes autorisent un usage commercial de la plateform
 
 Voix **écartées** pour un usage commercial : `fr_FR-tom` (jeu de données sous AGPLv3) et `fr_FR-upmc` (CC BY-SA 4.0, obligation de partage à l'identique).
 
+## Voix dans le navigateur (version en ligne)
+
+Depuis le retrait de MeloTTS par Cloudflare (20/11/2026), la voix de l'interlocuteur est produite **dans le navigateur de l'étudiant**, avec les mêmes voix Piper (siwis, gilles) que la version locale.
+
+| Composant | Licence | Remarques |
+|---|---|---|
+| @mintplex-labs/piper-tts-web 1.0.5 | MIT | Intégré au code de l'interface (chargé à la demande) |
+| onnxruntime-web 1.18.0 | MIT | Moteur d'inférence WebAssembly, servi depuis notre domaine (`/tts/ort/`) |
+| @diffusionstudio/piper-wasm 1.0.0 (piper-phonemize + espeak-ng compilés en WebAssembly) | GPL-3.0 (espeak-ng) | Servi **sans modification** depuis `/tts/piper/`. Il est exécuté comme un programme séparé (arguments en entrée, phonèmes en sortie). En le distribuant, il faut indiquer où obtenir son code source : https://github.com/rhasspy/piper-phonemize et https://github.com/espeak-ng/espeak-ng (mention à faire figurer dans les mentions légales). Faire valider par un juriste avant une exploitation commerciale. |
+| Modèles de voix (fr_FR-siwis-medium, fr_FR-gilles-low) | CC BY 4.0 / CC0 | Téléchargés par le navigateur depuis Hugging Face (dépôt `diffusionstudio/piper-voices`), une seule fois, puis conservés localement |
+
 ## Avatars
 Les quatre personnages (Claire Morel, Karim Haddad, Hélène Vasseur, Samuel Nkoulou) sont **entièrement générés par le code** de FoSyCo (Three.js, géométrie procédurale). Aucun modèle 3D, aucune texture ni aucune photographie tierce : aucune licence d'avatar à respecter. Les noms et visages sont fictifs.
 

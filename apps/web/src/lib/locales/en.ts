@@ -169,7 +169,7 @@ export const en: Record<string, string> = {
   'room.mic.unsupported': 'Your browser can\'t record audio. Type your answer.',
   'room.interrupt': 'Interrupt', 'room.mute': 'Mute', 'room.unmute': 'Unmute', 'room.switchText': 'Switch to text',
   'room.editTranscript': 'Check the transcript before sending:', 'room.tips': 'Tip: structure your answers (idea, concrete example, link to your plan).',
-  'room.avatar.loading': 'Loading avatar…', 'room.avatar.failed': 'The 3D avatar couldn\'t display on this device: the interview continues in voice mode.',
+  'room.voice.preparing': 'Preparing the natural voice: {pct}% (only once on this device). Your browser voice is used meanwhile.', 'room.avatar.loading': 'Loading avatar…', 'room.avatar.failed': 'The 3D avatar couldn\'t display on this device: the interview continues in voice mode.',
   'room.question': 'Question {n}', 'room.you': 'You',
 
   'report.title': 'Learning report', 'report.pending': 'Your report is being generated (usually under a minute).',

@@ -169,7 +169,7 @@ export const ar: Record<string, string> = {
   'room.mic.unsupported': 'متصفحك لا يدعم التسجيل الصوتي. اكتب إجابتك.',
   'room.interrupt': 'مقاطعة', 'room.mute': 'كتم الصوت', 'room.unmute': 'تشغيل الصوت', 'room.switchText': 'التحويل إلى النص',
   'room.editTranscript': 'راجع النص قبل الإرسال:', 'room.tips': 'نصيحة: نظّم إجاباتك (فكرة، مثال ملموس، صلة بمشروعك).',
-  'room.avatar.loading': 'جارٍ تحميل الأفاتار…', 'room.avatar.failed': 'تعذّر عرض الأفاتار على هذا الجهاز: تستمر المقابلة في الوضع الصوتي.',
+  'room.voice.preparing': 'جارٍ تجهيز الصوت الطبيعي: {pct}٪ (مرة واحدة فقط على هذا الجهاز). يُستخدم صوت المتصفح في الأثناء.', 'room.avatar.loading': 'جارٍ تحميل الأفاتار…', 'room.avatar.failed': 'تعذّر عرض الأفاتار على هذا الجهاز: تستمر المقابلة في الوضع الصوتي.',
   'room.question': 'السؤال {n}', 'room.you': 'أنت',
 
   'report.title': 'التقرير التعليمي', 'report.pending': 'يجري إعداد تقريرك (عادةً أقل من دقيقة).',

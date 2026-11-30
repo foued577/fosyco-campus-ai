@@ -1,9 +1,48 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+/** Premier chemin existant (dépendances installées dans le dossier de l'app ou à la racine du dépôt) */
+const pkgDir = (name: string) => [resolve(here, 'node_modules', name), resolve(here, '../../node_modules', name)].find(existsSync);
+
+/**
+ * Moteurs WebAssembly de la voix Piper dans le navigateur, servis par notre propre domaine
+ * (aucun CDN tiers) : ONNX Runtime 1.18 et le phonémiseur Piper (espeak-ng).
+ */
+function piperRuntime(): Plugin {
+  const files: [string, string, string][] = [
+    ['onnxruntime-web', 'dist/ort-wasm.wasm', 'tts/ort/ort-wasm.wasm'],
+    ['onnxruntime-web', 'dist/ort-wasm-simd.wasm', 'tts/ort/ort-wasm-simd.wasm'],
+    ['onnxruntime-web', 'dist/ort-wasm-threaded.wasm', 'tts/ort/ort-wasm-threaded.wasm'],
+    ['onnxruntime-web', 'dist/ort-wasm-simd-threaded.wasm', 'tts/ort/ort-wasm-simd-threaded.wasm'],
+    ['@diffusionstudio/piper-wasm', 'build/piper_phonemize.wasm', 'tts/piper/piper_phonemize.wasm'],
+    ['@diffusionstudio/piper-wasm', 'build/piper_phonemize.data', 'tts/piper/piper_phonemize.data'],
+  ];
+  let outDir = 'dist';
+  return {
+    name: 'fosyco-piper-runtime',
+    apply: 'build',
+    configResolved(c) { outDir = resolve(c.root, c.build.outDir); },
+    closeBundle() {
+      for (const [pkg, from, to] of files) {
+        const dir = pkgDir(pkg);
+        if (!dir) throw new Error(`Dépendance introuvable pour la voix Piper : ${pkg}`);
+        const dest = resolve(outDir, to);
+        mkdirSync(dirname(dest), { recursive: true });
+        copyFileSync(resolve(dir, from), dest);
+      }
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), piperRuntime()],
   server: { port: 5173, proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: false } } },
   build: { chunkSizeWarningLimit: 900 },
+  // Bibliothèque chargée à la demande : pas de pré-optimisation qui casserait l'import dynamique d'ONNX Runtime
+  optimizeDeps: { exclude: ['@mintplex-labs/piper-tts-web', 'onnxruntime-web'] },
 });

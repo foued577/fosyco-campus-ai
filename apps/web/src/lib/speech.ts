@@ -1,9 +1,11 @@
 /**
- * Voix de l'interlocuteur.
- * - Principal : synthèse Piper côté serveur (/api/voice/tts), lue via Web Audio. Un analyseur
- *   fournit le niveau sonore instantané (utilisé pour la synchronisation labiale de l'avatar).
- * - Repli : synthèse vocale du navigateur (Web Speech API, voix fr-FR locale), si Piper est indisponible.
- * Les phrases sont mises en file au fil du streaming : la voix démarre dès la première phrase.
+ * Voix de l'interlocuteur, par ordre de préférence :
+ * 1. Synthèse côté serveur (/api/voice/tts), si le serveur en héberge une.
+ * 2. Piper exécuté dans le navigateur (WebAssembly), mêmes voix qu'en local, sans serveur.
+ *    Le modèle est téléchargé une fois ; pendant ce temps, la voix du navigateur prend le relais.
+ * 3. Synthèse vocale du navigateur (Web Speech API, voix fr-FR du système).
+ * Les sorties 1 et 2 passent par Web Audio : un analyseur fournit le niveau sonore instantané
+ * (synchronisation labiale de l'avatar). Les phrases sont mises en file au fil du streaming.
  */
 export type VoiceGender = 'female' | 'male';
 
@@ -19,11 +21,31 @@ export class Speaker {
   private fallbackLevel = 0;
   private buf = new Uint8Array(256);
   serverFailed = false;
+  localReady = false;
+  localFailed = false;
   muted = false;
   onSpeakingChange?: (speaking: boolean) => void;
+  /** Synthèse serveur attendue mais en échec */
   onFallback?: () => void;
+  /** Téléchargement de la voix locale : progression (0..1), puis null quand c'est terminé ou abandonné */
+  onLocalProgress?: (ratio: number | null) => void;
+  private prefetch: { text: string; audio: Promise<ArrayBuffer> } | null = null;
 
-  constructor(private gender: VoiceGender) {}
+  constructor(private gender: VoiceGender, private opts: { server?: boolean } = {}) {}
+
+  static localSupported() {
+    return typeof window !== 'undefined' && typeof WebAssembly === 'object' && typeof Worker !== 'undefined'
+      && typeof navigator.storage?.getDirectory === 'function';
+  }
+
+  /** Prépare la voix Piper du navigateur (à appeler pour les modes vocal et avatar). */
+  prepareNaturalVoice() {
+    if (this.opts.server || this.localReady || this.localFailed || !Speaker.localSupported()) return;
+    import('./piperLocal')
+      .then((m) => m.prepareLocalVoice(this.gender, (p) => this.onLocalProgress?.(p.loaded / p.total)))
+      .then(() => { this.localReady = true; this.onLocalProgress?.(null); })
+      .catch(() => { this.localFailed = true; this.onLocalProgress?.(null); });
+  }
 
   /** À appeler depuis un geste utilisateur (politique d'autoplay des navigateurs) */
   unlock() {
@@ -53,7 +75,7 @@ export class Speaker {
 
   stop() {
     this.stopped = true; this.generation++;
-    this.queue = []; this.pending = '';
+    this.queue = []; this.pending = ''; this.prefetch = null;
     try { this.source?.stop(); } catch { /* déjà arrêté */ }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.setPlaying(false);
@@ -78,11 +100,14 @@ export class Speaker {
     if (!text) return;
     this.setPlaying(true);
     const gen = this.generation;
+    const engine = this.opts.server && !this.serverFailed && this.ctx ? 'server'
+      : this.localReady && !this.localFailed && this.ctx ? 'local' : 'browser';
     try {
-      if (!this.serverFailed && this.ctx) await this.playServer(text, gen);
-      else await this.playBrowser(text, gen);
+      if (engine === 'browser') await this.playBrowser(text, gen);
+      else await this.playAudio(await this.audioFor(text, engine), gen);
     } catch {
-      if (!this.serverFailed) { this.serverFailed = true; this.onFallback?.(); }
+      if (engine === 'server' && !this.serverFailed) { this.serverFailed = true; this.onFallback?.(); }
+      if (engine === 'local') this.localFailed = true;
       if (gen === this.generation) await this.playBrowser(text, gen).catch(() => {});
     }
     this.source = null;
@@ -91,10 +116,27 @@ export class Speaker {
     if (this.queue.length) this.pump();
   }
 
-  private async playServer(text: string, gen: number) {
+  /** Audio d'une phrase ; la phrase suivante est synthétisée pendant la lecture de celle-ci. */
+  private audioFor(text: string, engine: 'server' | 'local'): Promise<ArrayBuffer> {
+    const audio = this.prefetch?.text === text ? this.prefetch.audio : this.synth(text, engine);
+    this.prefetch = null;
+    const next = this.queue[0];
+    if (next) { this.prefetch = { text: next, audio: this.synth(next, engine) }; this.prefetch.audio.catch(() => {}); }
+    return audio;
+  }
+
+  private async synth(text: string, engine: 'server' | 'local'): Promise<ArrayBuffer> {
+    if (engine === 'local') {
+      const m = await import('./piperLocal');
+      return (await m.synthesizeLocal(this.gender, text)).arrayBuffer();
+    }
     const res = await fetch('/api/voice/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-fosyco-csrf': '1' }, body: JSON.stringify({ text, voice: this.gender }) });
     if (!res.ok) throw new Error('tts');
-    const audio = await this.ctx!.decodeAudioData(await res.arrayBuffer());
+    return res.arrayBuffer();
+  }
+
+  private async playAudio(data: ArrayBuffer, gen: number) {
+    const audio = await this.ctx!.decodeAudioData(data);
     if (gen !== this.generation) return;
     await new Promise<void>((resolve) => {
       const src = this.ctx!.createBufferSource();
