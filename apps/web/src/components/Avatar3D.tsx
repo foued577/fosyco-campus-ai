@@ -21,13 +21,17 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
   const mount = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state); stateRef.current = state;
   const levelRef = useRef(level); levelRef.current = level;
+  // Rappel d'erreur gardé en référence : la scène WebGL ne doit être construite qu'une fois par
+  // interlocuteur, pas à chaque rendu du parent (sinon les contextes WebGL s'accumulent et le
+  // navigateur finit par en supprimer un, ce qui désactivait l'avatar en cours d'entretien).
+  const onErrorRef = useRef(onError); onErrorRef.current = onError;
 
   useEffect(() => {
     const el = mount.current!;
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-    } catch { onError(); return; }
+    } catch { onErrorRef.current(); return; }
     const look = LOOKS[persona.id] ?? LOOKS.claire;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -214,13 +218,21 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
     };
     raf = requestAnimationFrame(tick);
 
-    renderer.domElement.addEventListener('webglcontextlost', onError);
+    // Perte du contexte GPU (veille, pilote, onglet en arrière-plan) : on laisse 3 s au navigateur
+    // pour le restaurer avant de basculer en mode vocal.
+    let lostTimer: ReturnType<typeof setTimeout> | undefined;
+    const onLost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(raf); lostTimer = setTimeout(() => onErrorRef.current(), 3000); };
+    const onRestored = () => { clearTimeout(lostTimer); raf = requestAnimationFrame(tick); };
+    renderer.domElement.addEventListener('webglcontextlost', onLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onRestored);
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect();
+      cancelAnimationFrame(raf); ro.disconnect(); clearTimeout(lostTimer);
+      renderer.domElement.removeEventListener('webglcontextlost', onLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
-      renderer.dispose(); el.removeChild(renderer.domElement);
+      renderer.dispose(); renderer.forceContextLoss(); el.removeChild(renderer.domElement);
     };
-  }, [persona.id, onError]);
+  }, [persona.id]);
 
   return <div ref={mount} className="h-full w-full" aria-hidden="true" />;
 }
