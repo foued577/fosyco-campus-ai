@@ -21,9 +21,10 @@ function VoicePanel() {
     const key = `${v.label}-${length}`; setBusy(key);
     try {
       const data = await speakWithVoice(v.voice, v.speaker, PHRASE, length);
-      const ctx = new AudioContext(); const buf = await ctx.decodeAudioData(data);
+      const ctx = new AudioContext(); await ctx.resume(); const buf = await ctx.decodeAudioData(data);
       const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start();
-      src.onended = () => { ctx.close(); setBusy(null); };
+      // Libère le bouton à la fin de la phrase, même si la lecture a été bloquée par le navigateur
+      setTimeout(() => { ctx.close(); setBusy(null); }, buf.duration * 1000 + 300);
     } catch (e) { console.warn('[QA] voix', e); setBusy(null); }
   };
   return (
