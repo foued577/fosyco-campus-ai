@@ -42,7 +42,7 @@ export async function transcribe(audio: Buffer, mime: string, filename: string):
     const c = new AbortController(); const t = setTimeout(() => c.abort(), 120_000);
     r = await fetch(trim(config.WHISPER_URL) + '/inference', { method: 'POST', headers: internalAuthHeaders(config.WHISPER_URL), body: form, signal: c.signal }); clearTimeout(t);
   } catch (err) { logger.warn({ err }, 'whisper unreachable'); throw unavailable('stt_unavailable'); }
-  if (!r.ok) { logger.warn({ status: r.status }, 'whisper error'); throw unavailable(r.status === 429 ? 'ai_quota' : 'stt_error'); }
+  if (!r.ok) { logger.warn({ status: r.status, text: (await r.text().catch(() => '')).slice(0, 300) }, 'whisper error'); throw unavailable(r.status === 429 ? 'ai_quota' : 'stt_error'); }
   const j = await r.json() as { text?: string };
   return (j.text ?? '').replace(/\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
 }
@@ -57,7 +57,7 @@ export async function synthesize(text: string, voice: string): Promise<{ audio: 
       method: 'POST', headers: { 'content-type': 'application/json', ...internalAuthHeaders(config.PIPER_URL) }, body: JSON.stringify({ text, voice, lang: 'fr' }), signal: c.signal,
     }); clearTimeout(t);
   } catch (err) { logger.warn({ err }, 'piper unreachable'); throw unavailable('tts_unavailable'); }
-  if (!r.ok) { logger.warn({ status: r.status }, 'piper error'); throw unavailable(r.status === 429 ? 'ai_quota' : 'tts_error'); }
+  if (!r.ok) { logger.warn({ status: r.status, text: (await r.text().catch(() => '')).slice(0, 300) }, 'piper error'); throw unavailable(r.status === 429 ? 'ai_quota' : 'tts_error'); }
   const contentType = (r.headers.get('content-type') ?? 'audio/wav').split(';')[0];
   return { audio: await r.arrayBuffer(), contentType: /^audio\//.test(contentType) ? contentType : 'audio/wav' };
 }

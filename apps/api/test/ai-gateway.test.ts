@@ -80,7 +80,7 @@ describe('passerelle : texte', () => {
     const msgs = calls[0].input.messages as { role: string; content: string }[];
     expect(msgs[0].role).toBe('system');
     expect(msgs[0].content).toContain('overall_score');
-    expect(calls[0].input.max_tokens).toBe(4096);
+    expect(calls[0].input.max_tokens).toBe(8192);
   });
   it('JSON contraint inexploitable : 502 invalid_json_output', async () => {
     const { env: e } = env(() => ({ response: 'Désolé, je ne peux pas.' }));

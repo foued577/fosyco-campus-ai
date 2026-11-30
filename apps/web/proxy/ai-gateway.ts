@@ -85,13 +85,17 @@ interface ChatBody {
 }
 
 /** Texte et usage d'un résultat Workers AI, quel que soit son format (natif ou compatible OpenAI). */
-function readResult(r: unknown): { text: string; usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } } {
+type Usage = { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+function readResult(r: unknown): { text: string; usage?: Usage; finish?: string } {
   const o = (r ?? {}) as Record<string, any>;
   if (typeof o.response === 'string') return { text: o.response, usage: o.usage };
   if (o.response && typeof o.response === 'object') return { text: JSON.stringify(o.response), usage: o.usage };
-  const c = o.choices?.[0]?.message?.content;
-  return { text: typeof c === 'string' ? c : '', usage: o.usage };
+  const choice = o.choices?.[0];
+  const c = choice?.message?.content;
+  return { text: typeof c === 'string' ? c : '', usage: o.usage, finish: choice?.finish_reason };
 }
+/** Forme d'un résultat inattendu, pour le diagnostic (sans son contenu). */
+const shapeOf = (r: unknown) => r === null ? 'null' : r instanceof ReadableStream ? 'stream' : typeof r === 'object' ? `{${Object.keys(r as object).slice(0, 8).join(',')}}` : typeof r;
 
 async function chat(request: Request, env: GatewayEnv): Promise<Response> {
   let b: ChatBody;
@@ -105,7 +109,7 @@ async function chat(request: Request, env: GatewayEnv): Promise<Response> {
     const schema = JSON.stringify(b.response_format?.json_schema?.schema ?? {});
     messages.unshift({ role: 'system', content: `Réponds uniquement avec un objet JSON valide, sans texte autour ni bloc de code, conforme à ce schéma JSON : ${schema}` });
   }
-  const input = { messages, temperature: b.temperature ?? 0.7, max_tokens: Math.min(b.max_tokens ?? (wantsJson ? 4096 : 1024), 8192) };
+  const input = { messages, temperature: b.temperature ?? 0.7, max_tokens: Math.min(b.max_tokens ?? (wantsJson ? 8192 : 1024), 8192) };
   const id = `chatcmpl-${Date.now().toString(36)}`;
 
   if (b.stream && !wantsJson) {
@@ -123,10 +127,11 @@ async function chat(request: Request, env: GatewayEnv): Promise<Response> {
   let result: unknown;
   try { result = await env.AI!.run(model, input); } catch (e) { return mapAiError(e); }
   let { text } = readResult(result);
-  const { usage } = readResult(result);
+  const { usage, finish } = readResult(result);
   if (wantsJson) {
     const extracted = extractJson(text);
-    if (!extracted) return json(502, { error: 'invalid_json_output' });
+    // Diagnostic sans le contenu (qui peut citer l'étudiant) : longueur, raison d'arrêt, forme
+    if (!extracted) return json(502, { error: 'invalid_json_output', detail: { chars: text.length, finish: finish ?? null, tokens: usage?.completion_tokens ?? null, shape: shapeOf(result), starts: text.trimStart().slice(0, 1) } });
     text = extracted;
   }
   return json(200, {
@@ -202,7 +207,7 @@ async function synthesize(request: Request, env: GatewayEnv): Promise<Response> 
   else if (r instanceof ArrayBuffer) audio = new Uint8Array(r);
   else if (r instanceof Uint8Array) audio = r;
   else if (typeof (r as { audio?: unknown })?.audio === 'string') audio = fromBase64((r as { audio: string }).audio);
-  if (!audio?.length) return json(502, { error: 'empty_audio' });
+  if (!audio?.length) return json(502, { error: 'empty_audio', detail: shapeOf(r) });
   return new Response(audio, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'no-store' } });
 }
 
