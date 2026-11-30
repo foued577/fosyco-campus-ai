@@ -16,7 +16,9 @@ export type AvatarState = 'idle' | 'listening' | 'thinking' | 'speaking';
 export interface Persona { id: string; gender: 'female' | 'male' }
 
 const MODELS = new Set(['claire', 'karim', 'helene', 'samuel']);
-const VOWELS = ['AA_VI_10_aa', 'AA_VI_11_E', 'AA_VI_13_O', 'AA_VI_12_I', 'AA_VI_14_U', 'AA_VI_04_DD', 'AA_VI_08_nn'];
+/** Formes de bouche de la parole, avec leur poids : voyelles ouvertes et consonnes surtout, peu de voyelles arrondies */
+const VOWELS = ['AA_VI_10_aa', 'AA_VI_11_E', 'AA_VI_12_I', 'AA_VI_04_DD', 'AA_VI_08_nn', 'AA_VI_07_SS', 'AA_VI_13_O'];
+const VOWEL_GAIN = [0.55, 0.6, 0.55, 0.6, 0.6, 0.5, 0.35];
 
 /** Os par nom, quel que soit le nettoyage des noms fait par le chargeur (« Bip01 Head » → « Bip01_Head »). */
 const boneOf = (root: THREE.Object3D, name: string) => root.getObjectByName(name) ?? root.getObjectByName(name.replace(/ /g, '_')) ?? null;
@@ -183,7 +185,7 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
       const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
       if (!ready) { renderer.render(scene, camera); return; }
       const t = now / 1000, st = stateRef.current;
-      const lvl = st === 'speaking' ? Math.min(1, levelRef.current() * 1.5) : 0;
+      const lvl = st === 'speaking' ? Math.min(1, levelRef.current()) : 0;
 
       // Clignements
       blinkT -= dt;
@@ -208,7 +210,7 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
 
       // Sourcils et sourire selon l'état
       const listening = st === 'listening' ? 1 : 0;
-      setMorph('AK_03_BrowInnerUp', st === 'thinking' ? 0.35 : listening * 0.15 + lvl * 0.25);
+      setMorph('AK_03_BrowInnerUp', st === 'thinking' ? 0.3 : listening * 0.12 + lvl * 0.06);
       setMorph('AK_44_MouthSmileLeft', listening * 0.22 + (st === 'idle' ? 0.1 : 0));
       setMorph('AK_45_MouthSmileRight', listening * 0.22 + (st === 'idle' ? 0.1 : 0));
 
@@ -218,9 +220,9 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
       if (vowelT <= 0) { vowel = Math.floor(Math.random() * VOWELS.length); vowelT = 0.08 + Math.random() * 0.08; }
       for (let i = 0; i < VOWELS.length; i++) {
         vowelW[i] += ((i === vowel ? open : 0) - vowelW[i]) * Math.min(1, dt * 18);
-        setMorph(VOWELS[i], vowelW[i] * 0.9);
+        setMorph(VOWELS[i], vowelW[i] * VOWEL_GAIN[i]);
       }
-      setMorph('AK_25_JawOpen', open * 0.32);
+      setMorph('AK_25_JawOpen', open * 0.18);
       setMorph('AA_VI_00_Sil', 1 - Math.min(1, open * 2));
 
       // Tête et buste : respiration, hochements d'écoute, emphase en parole
