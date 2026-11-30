@@ -109,8 +109,9 @@ est désactivé (latence et quota) et seuls quelques modèles sont autorisés (l
 `WHISPER_URL=https://fosyco-campus-ai.pages.dev/internal/ai/whisper`, `PIPER_URL` vide.
 Pour couper l'IA : `AI_PROVIDER=none` et URL vides.
 
-**Données.** Cloudflare indique une conservation nulle (« zero data retention ») pour ces modèles et ne les
-entraîne pas sur les données des clients ; à mentionner dans la politique de confidentialité (sous-traitant).
+**Données.** Les fiches des modèles Gemma 4 et Whisper large-v3-turbo de Cloudflare indiquent « Zero data
+retention ». Cloudflare reste un sous-traitant à mentionner dans la politique de confidentialité ; relisez ses
+conditions Workers AI avant d'accueillir de vrais étudiants.
 
 **Autres options sans changer le code :**
 - **Serveur IA privé** (votre machine ou un serveur loué) derrière un tunnel HTTPS protégé par jeton : `AI_PROVIDER=ollama`, `OLLAMA_URL=https://…`, `OLLAMA_AUTH_HEADER=Bearer …`. N'exposez jamais Ollama sans protection.
