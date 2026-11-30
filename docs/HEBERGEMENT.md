@@ -13,7 +13,7 @@ Navigateur ──HTTPS──► Cloudflare Pages (interface React + Pages Functi
 
 Render ──HTTPS + secret partagé──► Cloudflare Pages /internal/ai/* ──liaison « AI »──► Workers AI
                                    (texte : Gemma 4 26B · reconnaissance vocale : Whisper large-v3-turbo)
-Voix de l'interlocuteur : voix française du navigateur (voir § 6)
+Voix de l'interlocuteur : Piper dans le navigateur de l'étudiant (WebAssembly, voir § 6)
 ```
 
 ## 1. Limites des offres gratuites (vérifiées le 27/11/2026)
@@ -97,7 +97,7 @@ Faites-le au moins une fois par semaine, et avant chaque mise à jour importante
 |---|---|---|
 | Entretien, rapport d'évaluation, AI Study Project Analyzer | Workers AI `@cf/google/gemma-4-26b-a4b-it` | ✅ Opérationnel (1er mot en ~1 s, rapport en ~1 min) |
 | Mode vocal (reconnaissance) | Workers AI `@cf/openai/whisper-large-v3-turbo` | ✅ Opérationnel |
-| Voix de l'interlocuteur | Voix française du navigateur | Serveur non hébergé : MeloTTS, seul modèle français de Workers AI, a été retiré par Cloudflare le 20/11/2026 |
+| Voix de l'interlocuteur | **Piper exécuté dans le navigateur** (WebAssembly) : voix féminine siwis, voix masculine MLS | ✅ Opérationnel, sans serveur : modèle téléchargé une fois (≈ 60-75 Mo), puis 0,9 s de calcul pour 2,9 s de parole (mesuré le 30/11/2026). Voix du système en attendant le téléchargement ou si l'appareil ne le permet pas |
 
 **Fonctionnement.** L'API n'appelle jamais Cloudflare avec une clé d'API : elle appelle la passerelle
 `https://<projet>.pages.dev/internal/ai/…` (fichiers `apps/web/functions/internal/ai/[[path]].ts` et
