@@ -70,6 +70,7 @@ export default function AvatarQa() {
       <div className="mb-3 flex flex-wrap gap-2" data-qa="controls">
         {STATES.map((s) => <button key={s} data-qa={`state-${s}`} onClick={() => setState(s)} className={`rounded px-3 py-1 ${s === state ? 'bg-paper text-ink' : 'bg-white/10'}`}>{s}</button>)}
         <button onClick={() => setOnly(null)} className="rounded bg-white/10 px-3 py-1">tous</button>
+        {[0, 1, 2].map((g) => <button key={g} data-qa={`gesture-${g}`} onClick={() => { (window as { __FOSYCO_QA_GESTURE?: number }).__FOSYCO_QA_GESTURE = g; }} className="rounded bg-white/10 px-3 py-1">{['geste auto', 'geste tenu', 'paumes ouvertes'][g]}</button>)}
         <button data-qa="question" onClick={() => setQuestion((q) => !q)} className={`rounded px-3 py-1 ${question ? 'bg-paper text-ink' : 'bg-white/10'}`}>question</button>
         {PERSONAS.map((p) => <button key={p.id} data-qa={`only-${p.id}`} onClick={() => setOnly(p.id)} className="rounded bg-white/10 px-3 py-1">{p.id}</button>)}
       </div>

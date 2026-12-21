@@ -98,8 +98,8 @@ export function Avatar3D({ persona, state, level, viseme, question, onError }: {
       if (!ready) return;
       // Cadrage « buste » : visage dans le tiers supérieur, épaules visibles ; plus large sur écran étroit.
       // headPos = milieu des yeux. Hauteur de champ visée : 0,58 m (0,75 m en portrait).
-      const frameH = camera.aspect < 0.8 ? 0.75 : 0.58;
-      const target = headPos.clone().addScaledVector(up, -0.12);
+      const frameH = camera.aspect < 0.8 ? 0.84 : 0.68;
+      const target = headPos.clone().addScaledVector(up, -0.17);
       const dist = frameH / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       camera.position.copy(target).addScaledVector(fwd, dist).addScaledVector(up, 0.02);
       camera.lookAt(target);
@@ -299,13 +299,16 @@ export function Avatar3D({ persona, state, level, viseme, question, onError }: {
           else { gestT[side] = 1; gestKind[side] = Math.random() < 0.5 ? 0 : 1; }
           gestCool = 1.4 + Math.random() * 1.8;
         }
+        // Page de contrôle qualité : geste maintenu pour vérifier la pose
+        const qaHold = (window as { __FOSYCO_QA_GESTURE?: number }).__FOSYCO_QA_GESTURE;
+        if (qaHold) { gestT.L = gestT.R = 1; gestKind.L = gestKind.R = qaHold === 2 ? 1 : 0; }
         for (const side of ['L', 'R'] as const) {
           gestT[side] = Math.max(0, gestT[side] - dt * (st === 'speaking' ? 0.9 : 2.5));
           gest[side] += (gestT[side] - gest[side]) * Math.min(1, dt * (gestT[side] > gest[side] ? 5 : 2.2));
           const g = gest[side], out = armOut[side], open = gestKind[side];
           // Avant-bras levé vers l'avant ; « paume ouverte » : main tournée vers l'extérieur
-          pose(rig[`Bip01 ${side} UpperArm`], -g * 0.14, 0, out * g * 0.06);
-          pose(rig[`Bip01 ${side} Forearm`], -g * (0.55 + Math.sin(t * 3.1 + (side === 'L' ? 0 : 1.3)) * 0.05), out * g * open * 0.25, 0);
+          pose(rig[`Bip01 ${side} UpperArm`], -g * 0.22, 0, out * g * 0.08);
+          pose(rig[`Bip01 ${side} Forearm`], -g * (1.0 + Math.sin(t * 3.1 + (side === 'L' ? 0 : 1.3)) * 0.06), out * g * open * 0.3, 0);
           pose(rig[`Bip01 ${side} Hand`], g * 0.1, out * g * open * 0.35, -out * g * 0.12);
           pose(rig[`Bip01 ${side} Clavicle`], 0, 0, out * (tilt * 0.035 + breathe * 0.5));
         }
