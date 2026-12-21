@@ -40,22 +40,36 @@ function piperRuntime(): Plugin {
 }
 
 /**
- * piper-tts-web force le locuteur 0 des modèles multi-locuteurs. On rend ce choix réglable
- * (globalThis.__FOSYCO_PIPER_SPEAKER, posé par src/lib/piperLocal.ts) pour utiliser une voix
- * masculine du modèle fr_FR-mls-medium. Le build échoue si le code attendu n'est plus trouvé.
+ * Correctifs de piper-tts-web 1.0.5 (le build échoue si le code attendu n'est plus trouvé) :
+ * 1. Locuteur et débit réglables (globalThis.__FOSYCO_PIPER_SPEAKER / __FOSYCO_PIPER_LENGTH, posés par
+ *    src/lib/piperLocal.ts) : voix masculine du modèle multi-locuteurs fr_FR-mls-medium.
+ * 2. Phonémiseur (espeak-ng, 18 Mo de données) créé une seule fois : la bibliothèque en recréait un à
+ *    chaque phrase, d'où un délai avant chaque phrase et une mémoire qui grossissait tout l'entretien.
+ *    Sa sortie est synchrone (callMain) : le destinataire est fixé juste avant chaque appel.
  */
+export const PIPER_PATCHES: [string, string, string][] = [
+  ['choix du locuteur', 'const speakerId = 0;', 'const speakerId = globalThis.__FOSYCO_PIPER_SPEAKER ?? 0;'],
+  ['réglage du débit', 'const lengthScale = __privateGet(this, _modelConfig).inference.length_scale;',
+    'const lengthScale = __privateGet(this, _modelConfig).inference.length_scale * (globalThis.__FOSYCO_PIPER_LENGTH ?? 1);'],
+  ['création du phonémiseur', 'const module = await __privateGet(this, _createPiperPhonemize).call(this, {',
+    'const module = await (globalThis.__FOSYCO_PHONEMIZER ??= __privateGet(this, _createPiperPhonemize).call(this, {'],
+  ['sortie du phonémiseur', 'resolve(JSON.parse(data).phoneme_ids);', 'globalThis.__FOSYCO_PHONEMIZE_DONE?.(JSON.parse(data).phoneme_ids);'],
+  ['appel du phonémiseur', '    });\n    module.callMain([', '    }));\n    globalThis.__FOSYCO_PHONEMIZE_DONE = resolve;\n    module.callMain(['],
+];
+export function patchPiper(code: string) {
+  for (const [what, from, to] of PIPER_PATCHES) {
+    if (code.split(from).length !== 2) throw new Error(`piper-tts-web : ${what} introuvable, vérifier la mise à jour de la bibliothèque`);
+    code = code.replace(from, to);
+  }
+  return code;
+}
 function piperSpeakerPatch(): Plugin {
-  const needle = 'const speakerId = 0;';
   return {
-    name: 'fosyco-piper-speaker',
+    name: 'fosyco-piper-patch',
     enforce: 'pre',
     transform(code, id) {
       if (!id.includes('piper-tts-web') || !id.endsWith('piper-tts-web.js')) return null;
-      if (!code.includes(needle)) throw new Error('piper-tts-web : choix du locuteur introuvable, vérifier la mise à jour de la bibliothèque');
-      const speed = 'const lengthScale = __privateGet(this, _modelConfig).inference.length_scale;';
-      if (!code.includes(speed)) throw new Error('piper-tts-web : réglage du débit introuvable, vérifier la mise à jour de la bibliothèque');
-      return code.replace(needle, 'const speakerId = globalThis.__FOSYCO_PIPER_SPEAKER ?? 0;')
-        .replace(speed, 'const lengthScale = __privateGet(this, _modelConfig).inference.length_scale * (globalThis.__FOSYCO_PIPER_LENGTH ?? 1);');
+      return patchPiper(code);
     },
   };
 }

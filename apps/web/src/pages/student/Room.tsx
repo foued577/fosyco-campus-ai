@@ -30,6 +30,12 @@ export default function Room() {
   const [notice, setNotice] = useState('');
   const [voicePrep, setVoicePrep] = useState<number | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  /** Voix occupée (phrase en préparation ou en lecture) */
+  const [voiceActive, setVoiceActive] = useState(false);
+  /** Texte de la réplique déjà prononcé : en mode oral, le texte s'affiche au rythme de la voix */
+  const [revealed, setRevealed] = useState(0);
+  /** Réplique terminée côté serveur mais encore en cours de lecture */
+  const [live, setLive] = useState<{ id: number; text: string } | null>(null);
   const [muted, setMuted] = useState(false);
   const [needsStart, setNeedsStart] = useState(false);
   const [micConsent, setMicConsent] = useState<boolean | null>(null);
@@ -61,12 +67,19 @@ export default function Room() {
   }, [id]);
 
   const runTurn = useCallback(async (body: { content?: string; input_mode?: 'text' | 'voice'; end?: boolean }) => {
-    setError(null); setPhase('ai'); setStreaming('');
+    setError(null); setPhase('ai'); setStreaming(''); setLive(null); setRevealed(0);
+    speaker.current?.beginReply();
     const ctrl = new AbortController(); abort.current = ctrl;
+    let said = '';
     try {
-      const r = await streamTurn(id!, body, (tok) => { setStreaming((s) => s + tok); speaker.current?.feed(tok); }, ctrl.signal);
+      const r = await streamTurn(id!, body, (tok) => { said += tok; setStreaming((s) => s + tok); speaker.current?.feed(tok); }, ctrl.signal);
       speaker.current?.flush();
-      if (r.reply) setMessages((m) => [...m, { id: Date.now(), role: 'interviewer', content: r.reply, created_at: new Date().toISOString() }]);
+      if (r.reply) {
+        const msgId = Date.now();
+        setMessages((m) => [...m, { id: msgId, role: 'interviewer', content: r.reply, created_at: new Date().toISOString() }]);
+        // La voix n'a pas fini : la bulle continue de se remplir au rythme de la parole
+        if (speaker.current?.active) setLive({ id: msgId, text: said || r.reply });
+      }
       setStreaming('');
       setPhase(r.ended ? 'ended' : 'student');
     } catch (e) {
@@ -109,8 +122,11 @@ export default function Room() {
       // c'est le fonctionnement prévu), avec la voix du système en attendant le téléchargement.
       const sp = new Speaker(d.simulation.interviewer.gender, { server: Boolean(voiceStatus.tts) });
       sp.onSpeakingChange = setSpeaking;
+      sp.onActiveChange = (a) => { setVoiceActive(a); if (!a) setLive(null); };
+      sp.onReveal = setRevealed;
       sp.onFallback = () => setNotice(t('error.tts_unavailable'));
       sp.onLocalProgress = (r) => live && setVoicePrep(r);
+      sp.muted = d.simulation.mode === 'text';
       if (d.simulation.mode !== 'text') sp.prepareNaturalVoice();
       speaker.current = sp;
       const last = d.messages[d.messages.length - 1];
@@ -124,14 +140,19 @@ export default function Room() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages.length, streaming, phase]);
-  useEffect(() => { if (speaker.current) speaker.current.muted = muted; if (muted) speaker.current?.stop(); }, [muted]);
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages.length, streaming, phase, revealed]);
+  // Mode texte : aucune voix ; bouton « couper le son » : la voix s'arrête et le texte s'affiche en entier
+  useEffect(() => { if (speaker.current) speaker.current.muted = muted || mode === 'text'; if (muted) speaker.current?.stop(); }, [muted, mode]);
 
   const begin = () => {
     speaker.current?.unlock(); setNeedsStart(false);
     const last = messages[messages.length - 1];
     if (!last || last.role === 'student') runTurn({});
-    else { setPhase('student'); speaker.current?.feed(last.content); speaker.current?.flush(); }
+    else {
+      setPhase('student'); setRevealed(0); speaker.current?.beginReply();
+      speaker.current?.feed(last.content); speaker.current?.flush();
+      if (speaker.current?.active) setLive({ id: last.id, text: last.content });
+    }
   };
 
   const send = async (content: string, inputMode: 'text' | 'voice') => {
@@ -178,22 +199,28 @@ export default function Room() {
   if (!data) return <Loading />;
 
   const answered = messages.filter((m) => m.role === 'student').length;
-  const avatarState: AvatarState = speaking ? 'speaking' : phase === 'ai' ? 'thinking' : phase === 'recording' || phase === 'student' ? 'listening' : 'idle';
+  // Tant que la voix prépare sa phrase, l'avatar « réfléchit » (il n'écoute pas encore)
+  const avatarState: AvatarState = speaking ? 'speaking' : phase === 'ai' || voiceActive ? 'thinking' : phase === 'recording' || phase === 'student' ? 'listening' : 'idle';
   const lastIsStudent = messages[messages.length - 1]?.role === 'student';
   const showAvatar = mode === 'avatar' && !avatarFailed;
+  // Mode oral avec le son : le texte suit la voix (sous-titres), il ne la devance plus
+  const followVoice = oral && !muted;
+  const thinkingLine = <span className="flex items-center gap-2 text-ink-soft"><Spinner small />{t('room.thinking', { name })}</span>;
 
   const transcript = (
     <div className="space-y-4" aria-live="polite">
       {messages.map((m) => (
         <div key={m.id} className={cx('animate-rise', m.role === 'student' ? 'ms-10' : 'me-10')}>
           <div className="mb-1 text-xs font-bold text-ink-soft">{m.role === 'student' ? t('room.you') : name}</div>
-          <p lang="fr" className={cx('whitespace-pre-wrap rounded-[14px] px-4 py-3 leading-relaxed', m.role === 'student' ? 'rounded-se-sm bg-[var(--brand)] text-white' : 'rounded-ss-sm border border-line bg-surface')}>{m.content}</p>
+          <p lang="fr" className={cx('whitespace-pre-wrap rounded-[14px] px-4 py-3 leading-relaxed', m.role === 'student' ? 'rounded-se-sm bg-[var(--brand)] text-white' : 'rounded-ss-sm border border-line bg-surface')}>
+            {live?.id === m.id ? (live.text.slice(0, revealed).trim() ? <span className="caret">{live.text.slice(0, revealed).trim()}</span> : thinkingLine) : m.content}
+          </p>
         </div>
       ))}
       {phase === 'ai' && (
         <div className="me-10">
           <div className="mb-1 text-xs font-bold text-ink-soft">{name}</div>
-          <p lang="fr" className="rounded-[14px] rounded-ss-sm border border-line bg-surface px-4 py-3 leading-relaxed">{streaming ? <span className="caret">{streaming}</span> : <span className="flex items-center gap-2 text-ink-soft"><Spinner small />{t('room.thinking', { name })}</span>}</p>
+          <p lang="fr" className="rounded-[14px] rounded-ss-sm border border-line bg-surface px-4 py-3 leading-relaxed">{(() => { const shown = (followVoice ? streaming.slice(0, revealed) : streaming).trim(); return shown ? <span className="caret">{shown}</span> : thinkingLine; })()}</p>
         </div>
       )}
       <div ref={bottom} />
