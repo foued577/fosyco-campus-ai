@@ -135,6 +135,16 @@ Pour envoyer automatiquement, gratuitement :
 Un échec d'envoi (clé invalide, quota du jour atteint) n'interrompt rien : le lien reste affiché à l'écran et
 l'erreur est notée dans les journaux Render (« mail delivery failed », sans destinataire ni contenu).
 
+### Projet Supabase en pause (« tenant/user postgres.… not found »)
+
+L'offre gratuite de Supabase met le projet en pause après 7 jours sans activité ; l'API Render ne
+démarre plus et son journal affiche `tenant/user postgres.<ref> not found`. Les données sont conservées.
+
+- **Prévention** : le workflow GitHub `Maintien en activité` (`.github/workflows/keepalive.yml`) lit la
+  base deux fois par jour via `/api/public/plans`. En cas d'échec, GitHub l'indique (onglet Actions).
+- **Réparation** : Supabase → projet → *Restore project* (gratuit, quelques minutes), puis Render →
+  *Manual Deploy* → *Restart service* si l'API ne redémarre pas seule.
+
 ## 7. Mettre à jour l'application
 
 1. Modifiez le code et envoyez-le sur `main` (`git push`).
