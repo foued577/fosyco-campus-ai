@@ -307,9 +307,10 @@ export function Avatar3D({ persona, state, level, viseme, question, onError }: {
           gest[side] += (gestT[side] - gest[side]) * Math.min(1, dt * (gestT[side] > gest[side] ? 5 : 2.2));
           const g = gest[side], out = armOut[side], open = gestKind[side];
           // Avant-bras levé vers l'avant ; « paume ouverte » : main tournée vers l'extérieur
-          pose(rig[`Bip01 ${side} UpperArm`], -g * 0.22, 0, out * g * 0.08);
-          pose(rig[`Bip01 ${side} Forearm`], -g * (1.0 + Math.sin(t * 3.1 + (side === 'L' ? 0 : 1.3)) * 0.06), out * g * open * 0.3, 0);
-          pose(rig[`Bip01 ${side} Hand`], g * 0.1, out * g * open * 0.35, -out * g * 0.12);
+          // (lacet négatif côté extérieur = la main revient devant le buste)
+          pose(rig[`Bip01 ${side} UpperArm`], -g * 0.22, -out * g * 0.12, out * g * 0.03);
+          pose(rig[`Bip01 ${side} Forearm`], -g * (1.15 + Math.sin(t * 3.1 + (side === 'L' ? 0 : 1.3)) * 0.06), -out * g * (0.55 - open * 0.25), 0);
+          pose(rig[`Bip01 ${side} Hand`], g * 0.1, out * g * open * 0.3, -out * g * (0.15 + open * 0.35));
           pose(rig[`Bip01 ${side} Clavicle`], 0, 0, out * (tilt * 0.035 + breathe * 0.5));
         }
         pose(rig['Bip01 Spine2'], breathe, act * Math.sin(t * 0.8) * 0.02, 0);
