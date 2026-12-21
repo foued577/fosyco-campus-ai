@@ -5,11 +5,55 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useAsync } from '../../lib/useAsync';
 import { Badge, Button, ErrorNotice, Loading, Notice, Panel, ScoreBar, ScoreDial, Spinner } from '../../components/ui';
-import { pick, type Evaluation, type L10n, type Message } from '../../lib/types';
+import { pick, type Coaching, type Evaluation, type L10n, type Message } from '../../lib/types';
+import { Logo } from '../../components/Logo';
 
 interface Data {
   simulation: { id: string; status: string; mode: string; level: string; title: L10n; code: string; started_at: string; student_name: string; interviewer: { name: string } };
-  messages: Message[]; evaluation: Evaluation | null;
+  messages: Message[]; evaluation: Evaluation | null; coaching: Coaching | null;
+}
+
+/** Indicateur chiffré du coaching oral */
+function Stat({ label, value, unit }: { label: string; value: string | number | null; unit: string }) {
+  return (
+    <div className="rounded-[14px] border border-line bg-paper p-4 break-inside-avoid">
+      <p className="text-sm font-bold text-ink-soft">{label}</p>
+      <p className="mt-1 font-display text-2xl font-extrabold tabular-nums">{value ?? '—'}</p>
+      <p className="text-xs text-ink-soft">{unit}</p>
+    </div>
+  );
+}
+
+function OralCoaching({ c }: { c: Coaching }) {
+  const { t } = useI18n();
+  const s = c.summary;
+  return (
+    <Panel title={t('report.oral')}>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label={t('report.oral.wpm')} value={s.avg_wpm} unit={t('report.oral.wpm.u')} />
+        <Stat label={t('report.oral.fillers')} value={s.fillers_per_100} unit={t('report.oral.fillers.u')} />
+        <Stat label={t('report.oral.think')} value={s.avg_think_s} unit={t('report.oral.think.u')} />
+        <Stat label={t('report.oral.words')} value={s.avg_words} unit={t('report.oral.words.u')} />
+      </div>
+      <ul className="mt-5 space-y-2">
+        {c.tips.map((tip, i) => <li key={i} className="flex gap-2"><span className="text-[var(--brand)]">•</span>{t(`coach.${tip.code}`, tip.params)}</li>)}
+      </ul>
+      <details className="mt-5 print:hidden">
+        <summary className="cursor-pointer font-bold">{t('report.oral.perAnswer')}</summary>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[520px] text-sm">
+            <thead><tr className="text-start text-ink-soft"><th className="py-2 text-start">{t('report.oral.col.q')}</th><th>{t('report.oral.col.words')}</th><th>{t('report.oral.col.wpm')}</th><th>{t('report.oral.col.fillers')}</th><th>{t('report.oral.col.think')}</th></tr></thead>
+            <tbody className="divide-y divide-line" lang="fr">
+              {c.answers.map((a, i) => (
+                <tr key={i}><td className="max-w-[34ch] truncate py-2 pe-3" title={a.question}>{a.question}</td><td className="text-center tabular-nums">{a.words}</td><td className="text-center tabular-nums">{a.wpm ?? '—'}</td><td className="text-center tabular-nums">{a.fillers}</td><td className="text-center tabular-nums">{a.think_s !== null ? `${a.think_s} s` : '—'}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p className="mt-4 text-xs text-ink-soft">{t('report.oral.note')}</p>
+    </Panel>
+  );
 }
 
 export default function Report() {
@@ -27,14 +71,19 @@ export default function Report() {
   const r = ev?.report;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 print:space-y-5">
+      {/* En-tête du document imprimé / PDF */}
+      <div className="hidden items-center justify-between border-b border-line pb-3 print:flex"><Logo /><span className="text-sm text-ink-soft">{s.student_name}</span></div>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-ink-soft">{t('report.title')} · {formatDate(s.started_at, lang, true)}{!isStudent && ` · ${s.student_name}`}</p>
           <h1 className="mt-1 text-[clamp(1.6rem,3vw,2.2rem)] font-extrabold">{pick(s.title, lang)}</h1>
           <p className="text-ink-soft">{s.interviewer?.name} · {t(`mode.${s.mode}`)} · {t(`level.${s.level}`)}</p>
         </div>
-        {isStudent && <Link to={`/app/practice?scenario=${s.code}`} className="inline-flex h-10 items-center rounded-md border border-line bg-surface px-4 font-bold hover:border-[var(--brand)]">{t('report.again')}</Link>}
+        <div className="flex flex-wrap gap-2 print:hidden">
+          {ev?.status === 'ready' && <Button variant="secondary" onClick={() => window.print()}>{t('report.pdf')}</Button>}
+          {isStudent && <Link to={`/app/practice?scenario=${s.code}`} className="inline-flex h-10 items-center rounded-md border border-line bg-surface px-4 font-bold hover:border-[var(--brand)]">{t('report.again')}</Link>}
+        </div>
       </header>
 
       {s.status === 'abandoned' && <Notice tone="warn">{t('report.abandoned')}</Notice>}
@@ -66,6 +115,8 @@ export default function Report() {
             </ul>
           </Panel>
 
+          {data.coaching && <OralCoaching c={data.coaching} />}
+
           <div className="grid gap-6 md:grid-cols-2">
             <Panel title={t('report.strengths')}>
               <ul className="space-y-3" lang="fr">{r.strengths.map((x, i) => <li key={i} className="border-s-[3px] border-mint ps-3"><p className="font-bold">{x.point}</p>{x.evidence && <p className="mt-1 text-sm"><span className="mark">« {x.evidence} »</span></p>}</li>)}</ul>
@@ -95,7 +146,7 @@ export default function Report() {
         </>
       )}
 
-      <details className="rounded-[var(--radius-card)] border border-line bg-surface">
+      <details className="rounded-[var(--radius-card)] border border-line bg-surface print:hidden">
         <summary className="cursor-pointer px-5 py-3.5 font-bold">{t('report.transcript')} ({data.messages.length})</summary>
         <div className="space-y-3 border-t border-line p-5" lang="fr">
           {data.messages.map((m) => <p key={m.id} className={m.role === 'student' ? 'ps-6' : ''}><b className={m.role === 'student' ? 'text-[var(--brand)]' : ''}>{m.role === 'student' ? (isStudent ? t('room.you') : s.student_name) : s.interviewer?.name} :</b> {m.content}</p>)}

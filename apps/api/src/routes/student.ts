@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
+import { oralCoaching, type MessageForCoaching } from '../lib/coaching.js';
 import { ah, parse } from '../lib/http.js';
 import { config } from '../config.js';
 import { requireRole, dbFor } from '../auth/middleware.js';
@@ -157,7 +158,16 @@ studentRouter.get('/progress', ah(async (req, res) => {
          FROM evaluations e, jsonb_array_elements(e.criteria) c
         WHERE e.student_user_id=$1 AND e.tenant_id=$2 AND e.status='ready' AND (c->>'assessed')::boolean GROUP BY 1,2`, [uid, tid])).rows;
     const goals = (await db.query('SELECT * FROM goals WHERE student_user_id=$1 AND tenant_id=$2 ORDER BY status, created_at DESC', [uid, tid])).rows;
-    return { timeline, byCriterion, goals, recommendations: await recommendationsFor(db, tid, uid) };
+    // Coaching oral séance par séance (20 dernières séances terminées)
+    const msgs = (await db.query(
+      `SELECT m.simulation_id, s.started_at, m.role, m.content, m.input_mode, m.metrics FROM messages m
+         JOIN (SELECT id, started_at FROM simulations WHERE student_user_id=$1 AND tenant_id=$2 AND status='completed' ORDER BY started_at DESC LIMIT 20) s ON s.id=m.simulation_id
+        ORDER BY s.started_at, m.id`, [uid, tid])).rows;
+    const bySim = new Map<string, { started_at: string; messages: MessageForCoaching[] }>();
+    for (const m of msgs) { const e = bySim.get(m.simulation_id) ?? { started_at: m.started_at as string, messages: [] as MessageForCoaching[] }; e.messages.push(m); bySim.set(m.simulation_id, e); }
+    const oral = [...bySim.entries()].map(([simulation_id, e]) => ({ simulation_id, started_at: e.started_at, summary: oralCoaching(e.messages)?.summary ?? null }))
+      .filter((x) => x.summary);
+    return { timeline, byCriterion, goals, oral, recommendations: await recommendationsFor(db, tid, uid) };
   });
   res.json(data);
 }));

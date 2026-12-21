@@ -79,3 +79,17 @@ html[lang=ar] h1, html[lang=ar] h2, html[lang=ar] h3 { letter-spacing: 0; line-h
 /* Annotation de l'évaluateur : soulignement safran façon surligneur */
 .mark { background: linear-gradient(transparent 58%, var(--color-saffron-soft) 58%); }
 [data-theme=dark] .mark { background: linear-gradient(transparent 58%, #6b5214 58%); }
+
+/* Impression et export PDF du rapport : toujours en thème clair, sans coupure au milieu d'un bloc */
+@media print {
+  @page { margin: 14mm 12mm; }
+  :root, [data-theme=dark] {
+    --color-ink: #14213d; --color-ink-soft: #4a5577; --color-paper: #ffffff; --color-surface: #ffffff;
+    --color-line: #dfe3f0; --color-indigo: #3b4cca; --color-indigo-deep: #26338f;
+    --color-saffron-soft: #fdf1d8; --color-mint-soft: #e1f4ed; --color-rose-soft: #fbe6eb;
+    color-scheme: light;
+  }
+  html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 11pt; }
+  section, article, li, .break-inside-avoid { break-inside: avoid; }
+  h1, h2 { break-after: avoid; }
+}

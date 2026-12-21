@@ -24,5 +24,17 @@ export interface Evaluation {
     personalized_advice: string[]; progression_plan: { step: string; exercise: string }[]; disclaimer: string;
   };
 }
-export interface Message { id: number; role: 'interviewer' | 'student'; content: string; input_mode?: string; created_at: string }
+export interface Message { id: number; role: 'interviewer' | 'student'; content: string; input_mode?: string; created_at: string; metrics?: { think_ms?: number; speak_ms?: number } | null }
+
+/** Coaching oral calculé par le serveur (apps/api/src/lib/coaching.ts) */
+export interface OralSummary {
+  answers: number; voice_answers: number; avg_words: number; fillers_per_100: number | null;
+  top_fillers: { word: string; count: number }[]; avg_wpm: number | null; avg_think_s: number | null;
+  short_answers: number; long_answers: number;
+}
+export interface Coaching {
+  summary: OralSummary;
+  answers: { question: string; excerpt: string; voice: boolean; words: number; fillers: number; wpm: number | null; think_s: number | null; speak_s: number | null }[];
+  tips: { code: string; params?: Record<string, string | number> }[];
+}
 export const pick = (l: L10n | undefined, lang: Lang) => (l ? (l[lang] || l.fr || '') : '');

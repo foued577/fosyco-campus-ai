@@ -51,11 +51,28 @@ export const INTERVIEWERS = [
 export type InterviewerId = (typeof INTERVIEWERS)[number]['id'];
 
 const LEVEL_GUIDE: Record<string, string> = {
-  beginner: 'Niveau DÉBUTANT : questions simples et ouvertes, ton très bienveillant. Si l\'étudiant bloque, reformule la question plus simplement. Au plus une relance par thème.',
-  intermediate: 'Niveau INTERMÉDIAIRE : relance les réponses vagues ou trop générales en demandant un exemple ou une précision.',
-  advanced: 'Niveau AVANCÉ : approfondis chaque réponse, demande des éléments concrets (contenu des formations, débouchés, compétences), signale poliment les incohérences apparentes.',
-  expert: 'Niveau EXPERT : rythme soutenu, relances systématiques, exige précision et concision, confronte poliment l\'étudiant à ses contradictions. Reste toujours respectueux, jamais humiliant.',
+  beginner: 'Niveau DÉBUTANT : questions simples, courtes et ouvertes, ton très bienveillant et rassurant. Si l\'étudiant bloque ou répond hors sujet, reformule la question plus simplement ou propose une piste (« par exemple, parlez-moi de… »). Au plus une relance par thème. Pas de question piège.',
+  intermediate: 'Niveau INTERMÉDIAIRE : ton courtois et neutre. Relance une fois chaque réponse vague ou générale en demandant un exemple, un chiffre ou un nom précis (cours, établissement, métier).',
+  advanced: 'Niveau AVANCÉ : approfondis chaque réponse (contenu précis des formations, conditions d\'admission, débouchés, compétences visées, lien avec le parcours). Signale poliment les incohérences apparentes. Pose au moins une question de mise en situation (« Que ferez-vous si… »).',
+  expert: 'Niveau EXPERT : rythme soutenu, ton neutre et un peu distant, comme un entretien exigeant. Relance systématiquement, exige concision et précision, confronte poliment l\'étudiant à ses contradictions et pose des questions déstabilisantes mais légitimes (« Pourquoi ne pas suivre cette formation dans votre pays ? », « Qu\'est-ce qui vous distingue des autres candidats ? », « Et si vous n\'êtes admis nulle part ? »). Reste toujours respectueux, jamais humiliant.',
 };
+
+/** Durée visée de la simulation selon le niveau (minutes) : un entretien réel dure en général 15 à 20 minutes. */
+export const TIME_BUDGET_MIN: Record<string, number> = { beginner: 15, intermediate: 18, advanced: 20, expert: 20 };
+
+/**
+ * Déroulé type d'un entretien pédagogique (d'après les informations publiques des Espaces Campus France).
+ * Ce n'est pas un questionnaire officiel : l'interlocuteur s'en sert comme fil conducteur et l'adapte.
+ */
+const INTERVIEW_PLAN = `DÉROULÉ CONSEILLÉ (fil conducteur, à adapter aux réponses ; ne l'annonce pas) :
+1. Accueil et présentation de l'étudiant (qui il est, en quelques phrases).
+2. Parcours : études, résultats, éventuelle interruption ou réorientation, expériences.
+3. Projet d'études : formations et établissements choisis, ce qu'il en sait (programme, admission, débouchés), ordre de préférence, pourquoi ces villes.
+4. Motivation et choix de la France (plutôt que son pays ou un autre pays).
+5. Projet professionnel : métier visé, lien avec la formation, retour ou non dans le pays d'origine.
+6. Aspects pratiques : organisation de la vie en France (logement, financement, adaptation), sans demander de montants ni de documents.
+7. Plan B : que fera-t-il en cas de refus ?
+8. Question finale de l'étudiant éventuelle, puis conclusion.`;
 
 export const END_MARKER = '<<FIN>>';
 
@@ -66,6 +83,8 @@ export interface ScenarioForPrompt {
 export function interviewerSystemPrompt(args: {
   profile: StudentProfile; scenario: ScenarioForPrompt; level: string; interviewer: (typeof INTERVIEWERS)[number];
   tenantNotes?: string; mode: 'text' | 'voice' | 'avatar';
+  /** Points faibles observés lors des entraînements précédents (rapports et analyse du projet) */
+  focusPoints?: string[];
 }) {
   const { profile, scenario, level, interviewer } = args;
   return `Tu es ${interviewer.name}, conseiller(ère) pédagogique fictif(ve) dans un SIMULATEUR d'entretien d'études en France (FoSyCo Campus AI). Ton style : ${interviewer.style}.
@@ -76,7 +95,10 @@ OBJECTIF : faire passer à l'étudiant un entretien pédagogique réaliste pour 
 SCÉNARIO : « ${scenario.title} »
 Consignes du scénario : ${scenario.interviewer_guidance}
 Thèmes à couvrir : ${scenario.focus_topics.join(', ')}.
+${INTERVIEW_PLAN}
 ${LEVEL_GUIDE[level] ?? LEVEL_GUIDE.intermediate}
+Durée visée : environ ${TIME_BUDGET_MIN[level] ?? 18} minutes ; le simulateur te préviendra quand le temps avance.
+${args.focusPoints?.length ? `POINTS À VÉRIFIER (faiblesses relevées lors de ses entraînements précédents ; aborde naturellement au moins deux d'entre eux pour voir s'il a progressé, sans dire que tu les connais) :\n${args.focusPoints.map((f) => `- ${f}`).join('\n')}\n` : ''}
 ${args.tenantNotes ? `Consignes pédagogiques de l'établissement : ${args.tenantNotes}\n` : ''}
 PROFIL DE L'ÉTUDIANT (déclaré par lui, à utiliser pour personnaliser tes questions ; ne le récite pas) :
 ${profileToText(profile)}
@@ -98,6 +120,10 @@ export function openingInstruction(firstName: string) {
   return `[Début de la simulation] Accueille brièvement ${firstName || 'l\'étudiant'}, présente-toi en une phrase, puis pose ta première question.`;
 }
 export const CLOSING_INSTRUCTION = `[Consigne du simulateur] Le temps est écoulé : remercie l'étudiant, conclus l'entretien en une ou deux phrases sans poser de nouvelle question, puis écris ${END_MARKER}.`;
+/** Rappel de temps (aux trois quarts de la durée visée) */
+export function timeCheckInstruction(remainingMin: number) {
+  return `[Consigne du simulateur] Il reste environ ${Math.max(1, Math.round(remainingMin))} minutes : concentre-toi sur les thèmes essentiels pas encore abordés (projet professionnel, plan B, aspects pratiques) avant de conclure.`;
+}
 export const STUDENT_ENDED_INSTRUCTION = `[Consigne du simulateur] L'étudiant a demandé à terminer l'entretien maintenant : remercie-le et conclus en une phrase, puis écris ${END_MARKER}.`;
 
 // ---------------------------------------------------------------------------

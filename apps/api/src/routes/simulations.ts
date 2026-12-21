@@ -7,6 +7,7 @@ import { runTurn, closeSimulation, enqueueEvaluation } from '../ai/engine.js';
 import { INTERVIEWERS } from '../ai/prompts.js';
 import { HttpError, badRequest, conflict, forbidden, notFound, unavailable } from '../lib/errors.js';
 import { config } from '../config.js';
+import { oralCoaching } from '../lib/coaching.js';
 import { logger } from '../lib/logger.js';
 
 export const simulationsRouter = Router();
@@ -68,9 +69,9 @@ simulationsRouter.get('/:id', requireRole('student', 'admin', 'collaborator'), a
       `SELECT s.*, sc.title, sc.code, sc.max_questions, u.display_name AS student_name FROM simulations s
          JOIN scenarios sc ON sc.id=s.scenario_id JOIN users u ON u.id=s.student_user_id WHERE s.id=$1`, [id])).rows[0];
     if (!sim) throw notFound();
-    const messages = (await db.query('SELECT id, role, content, input_mode, created_at FROM messages WHERE simulation_id=$1 ORDER BY id', [id])).rows;
+    const messages = (await db.query('SELECT id, role, content, input_mode, metrics, created_at FROM messages WHERE simulation_id=$1 ORDER BY id', [id])).rows;
     const evaluation = (await db.query('SELECT status, overall_score, criteria, report, created_at, model FROM evaluations WHERE simulation_id=$1', [id])).rows[0] ?? null;
-    return { simulation: sim, messages, evaluation };
+    return { simulation: sim, messages, evaluation, coaching: sim.status === 'in_progress' ? null : oralCoaching(messages) };
   });
   res.json(data);
 }));
@@ -87,14 +88,17 @@ function sse(res: Response) {
  */
 simulationsRouter.post('/:id/turn', requireRole('student'), ah(async (req, res) => {
   const id = parse(uuid, req.params.id);
-  const b = parse(z.object({ content: z.string().trim().min(1).max(4000).optional(), input_mode: z.enum(['text', 'voice']).default('text'), end: z.boolean().default(false) }), req.body);
+  const b = parse(z.object({
+    content: z.string().trim().min(1).max(4000).optional(), input_mode: z.enum(['text', 'voice']).default('text'), end: z.boolean().default(false),
+    metrics: z.object({ think_ms: z.number().int().min(0).max(600_000).optional(), speak_ms: z.number().int().min(0).max(900_000).optional() }).strict().optional(),
+  }), req.body);
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableFinished) ctrl.abort(); });
   // Les erreurs survenant avant le premier jeton sont renvoyées en JSON classique
   let send: ReturnType<typeof sse> | null = null;
   try {
     const r = await runTurn(ctxOf(req), id, b.content ?? null, {
-      inputMode: b.input_mode, endRequested: b.end, signal: ctrl.signal,
+      inputMode: b.input_mode, endRequested: b.end, signal: ctrl.signal, metrics: b.content ? b.metrics : undefined,
       onToken: (t) => { send ??= sse(res); send('token', { t }); },
     });
     send ??= sse(res);

@@ -4,17 +4,39 @@ import { logger } from '../lib/logger.js';
 import { recordUsage } from '../lib/quotas.js';
 import { chatJson, chatStream, type ChatMessage } from './provider.js';
 import {
-  CLOSING_INSTRUCTION, CRITERIA, END_MARKER, EVALUATION_JSON_SCHEMA, INTERVIEWERS, STUDENT_ENDED_INSTRUCTION,
+  CLOSING_INSTRUCTION, CRITERIA, END_MARKER, EVALUATION_JSON_SCHEMA, INTERVIEWERS, STUDENT_ENDED_INSTRUCTION, TIME_BUDGET_MIN, timeCheckInstruction,
   evaluationOutput, evaluationPrompt, interviewerSystemPrompt, normalize, openingInstruction, profileSchema,
   profileToText, verifyQuote, type StudentProfile,
 } from './prompts.js';
 
 export interface SimContext {
-  sim: { id: string; tenant_id: string; student_user_id: string; level: string; mode: 'text' | 'voice' | 'avatar'; status: string; interviewer: { id: string }; question_count: number };
+  sim: { id: string; tenant_id: string; student_user_id: string; level: string; mode: 'text' | 'voice' | 'avatar'; status: string; interviewer: { id: string }; question_count: number; started_at: string | Date };
   scenario: { title: Record<string, string>; interviewer_guidance: string; focus_topics: string[]; objectives: string[]; max_questions: number };
   profile: StudentProfile;
   messages: { id: number; role: 'interviewer' | 'student'; content: string; created_at: string }[];
   tenantNotes: string;
+  /** Faiblesses observées lors des séances précédentes (relances ciblées) */
+  focusPoints: string[];
+}
+
+/**
+ * Points à vérifier : faiblesses des deux derniers rapports et éléments « à clarifier » de la dernière
+ * analyse du projet. Textes courts, dédoublonnés, au plus 5.
+ */
+export async function previousFocus(db: Db, studentId: string, tenantId: string, excludeSimId: string): Promise<string[]> {
+  const evs = (await db.query(
+    `SELECT report->'weaknesses' AS w FROM evaluations WHERE student_user_id=$1 AND tenant_id=$2 AND status='ready' AND simulation_id<>$3
+      ORDER BY created_at DESC LIMIT 2`, [studentId, tenantId, excludeSimId])).rows;
+  const an = (await db.query(
+    `SELECT result->'to_clarify' AS c FROM project_analyses WHERE student_user_id=$1 AND tenant_id=$2 ORDER BY created_at DESC LIMIT 1`,
+    [studentId, tenantId])).rows[0];
+  const items: string[] = [];
+  for (const e of evs) for (const w of Array.isArray(e.w) ? e.w : []) if (typeof w?.point === 'string') items.push(w.point);
+  for (const c of Array.isArray(an?.c) ? an.c : []) if (typeof c === 'string') items.push(c);
+  const seen = new Set<string>();
+  return items.map((x) => x.replace(/\s+/g, ' ').trim().slice(0, 220))
+    .filter((x) => x.length > 5 && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()))
+    .slice(0, 5);
 }
 
 export async function loadSimContext(db: Db, simId: string): Promise<SimContext> {
@@ -26,13 +48,14 @@ export async function loadSimContext(db: Db, simId: string): Promise<SimContext>
   const profile = parsed.success ? parsed.data : profileSchema.parse({ general: { first_name: 'Étudiant' } });
   const messages = (await db.query('SELECT id, role, content, created_at FROM messages WHERE simulation_id = $1 ORDER BY id', [simId])).rows;
   const t = (await db.query(`SELECT settings->>'pedagogical_notes' AS notes FROM tenants WHERE id = $1`, [sim.tenant_id])).rows[0];
-  return { sim, scenario, profile, messages, tenantNotes: t?.notes ?? '' };
+  const focusPoints = await previousFocus(db, sim.student_user_id, sim.tenant_id, simId).catch(() => []);
+  return { sim, scenario, profile, messages, tenantNotes: t?.notes ?? '', focusPoints };
 }
 
 export function buildChat(ctx: SimContext, extraInstruction?: string): ChatMessage[] {
   const interviewer = INTERVIEWERS.find((i) => i.id === ctx.sim.interviewer?.id) ?? INTERVIEWERS[0];
   const system = interviewerSystemPrompt({
-    profile: ctx.profile, level: ctx.sim.level, interviewer, tenantNotes: ctx.tenantNotes, mode: ctx.sim.mode,
+    profile: ctx.profile, level: ctx.sim.level, interviewer, tenantNotes: ctx.tenantNotes, mode: ctx.sim.mode, focusPoints: ctx.focusPoints,
     scenario: { ...ctx.scenario, title: ctx.scenario.title.fr ?? Object.values(ctx.scenario.title)[0] },
   });
   const chat: ChatMessage[] = [{ role: 'system', content: system }, { role: 'user', content: openingInstruction(ctx.profile.general.first_name) }];
@@ -72,6 +95,8 @@ export const cleanReply = (t: string) => t.replace(END_MARKER, '').replace(/<<\s
  */
 export async function runTurn(dbCtx: DbContext, simId: string, studentText: string | null, opts: {
   inputMode: 'text' | 'voice'; endRequested?: boolean; signal: AbortSignal; onToken: (t: string) => void;
+  /** Mesures de la réponse orale (temps de réflexion, durée de parole), relevées par le navigateur */
+  metrics?: { think_ms?: number; speak_ms?: number };
 }) {
   const ctx = await withDb(dbCtx, async (db) => {
     const c = await loadSimContext(db, simId);
@@ -81,8 +106,8 @@ export async function runTurn(dbCtx: DbContext, simId: string, studentText: stri
     if (studentText) {
       if (!last || last.role !== 'interviewer') throw conflict('not_your_turn');
       const m = (await db.query(
-        `INSERT INTO messages (simulation_id, tenant_id, student_user_id, role, content, input_mode) VALUES ($1,$2,$3,'student',$4,$5) RETURNING id, role, content, created_at`,
-        [simId, c.sim.tenant_id, c.sim.student_user_id, studentText, opts.inputMode])).rows[0];
+        `INSERT INTO messages (simulation_id, tenant_id, student_user_id, role, content, input_mode, metrics) VALUES ($1,$2,$3,'student',$4,$5,$6) RETURNING id, role, content, created_at`,
+        [simId, c.sim.tenant_id, c.sim.student_user_id, studentText, opts.inputMode, opts.metrics ? JSON.stringify(opts.metrics) : null])).rows[0];
       c.messages.push(m);
     } else if (last && last.role === 'interviewer' && !opts.endRequested) {
       throw conflict('awaiting_student_answer');
@@ -93,8 +118,10 @@ export async function runTurn(dbCtx: DbContext, simId: string, studentText: stri
   const answers = ctx.messages.filter((m) => m.role === 'student').length;
   const hardLimit = ctx.scenario.max_questions + 3;
   let instruction: string | undefined;
+  const { budget, elapsed } = timing(ctx);
   if (opts.endRequested) instruction = STUDENT_ENDED_INSTRUCTION;
-  else if (answers >= ctx.scenario.max_questions) instruction = CLOSING_INSTRUCTION;
+  else if (answers >= ctx.scenario.max_questions || (answers >= 2 && elapsed >= budget)) instruction = CLOSING_INSTRUCTION;
+  else if (answers >= 2 && elapsed >= budget * 0.75 && elapsed < budget * 0.75 + 3) instruction = timeCheckInstruction(budget - elapsed);
 
   const filter = markerFilter(opts.onToken);
   const result = await chatStream(buildChat(ctx, instruction), (t) => filter.push(t), { signal: opts.signal });
@@ -115,6 +142,14 @@ export async function runTurn(dbCtx: DbContext, simId: string, studentText: stri
   });
   if (ended && !result.aborted) enqueueEvaluation(dbCtx, simId);
   return { reply, ended: ended && !result.aborted, aborted: result.aborted, simulationId: simId };
+}
+
+/** Durée visée et temps écoulé (minutes) depuis le début de la simulation */
+export function timing(ctx: Pick<SimContext, 'sim'>, now = Date.now()) {
+  const budget = TIME_BUDGET_MIN[ctx.sim.level] ?? 18;
+  const started = new Date(ctx.sim.started_at).getTime();
+  const elapsed = Number.isFinite(started) ? (now - started) / 60_000 : 0;
+  return { budget, elapsed };
 }
 
 export async function closeSimulation(db: Db, simId: string, answers: number) {

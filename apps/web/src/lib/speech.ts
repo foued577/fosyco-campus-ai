@@ -7,6 +7,8 @@
  * Les sorties 1 et 2 passent par Web Audio : un analyseur fournit le niveau sonore instantané
  * (synchronisation labiale de l'avatar). Les phrases sont mises en file au fil du streaming.
  */
+import { visemeTrack } from './visemes';
+
 export type VoiceGender = 'female' | 'male';
 
 /**
@@ -55,7 +57,9 @@ export class Speaker {
   private generation = 0;
   private fallbackLevel = 0;
   /** Enveloppe de la phrase en cours de lecture et instant (horloge audio) de son début */
-  private env: { data: Float32Array; t0: number } | null = null;
+  private env: { data: Float32Array; t0: number; vis: Int8Array; question: boolean } | null = null;
+  /** Phrase lue par la voix du système (pas d'accès au son) : question ou non, pour l'expression */
+  private browserQuestion = false;
   serverFailed = false;
   localReady = false;
   localFailed = false;
@@ -167,6 +171,20 @@ export class Speaker {
   }
   get speaking() { return this.playing; }
 
+  private frameIndex() {
+    if (!this.env || !this.ctx) return -1;
+    const latency = this.ctx.outputLatency || this.ctx.baseLatency || 0;
+    return Math.floor((this.ctx.currentTime - this.env.t0 - latency + LIP_LEAD) * ENV_RATE);
+  }
+  /** Visème en cours (indice dans VISEMES), -1 : bouche au repos, -2 : inconnu (voix du système) */
+  viseme(): number {
+    if (!this.env) return -2;
+    const i = this.frameIndex();
+    return i >= 0 && i < this.env.vis.length ? this.env.vis[i] : -1;
+  }
+  /** La phrase en cours est-elle une question ? (sourcils levés, tête légèrement inclinée) */
+  get question() { return this.env ? this.env.question : this.playing && this.browserQuestion; }
+
   private setPlaying(v: boolean) { if (this.playing !== v) { this.playing = v; this.onSpeakingChange?.(v); } }
   private setActive(v: boolean) { if (this.activeFlag !== v) { this.activeFlag = v; this.onActiveChange?.(v); } }
 
@@ -235,12 +253,14 @@ export class Speaker {
     const audio = await ctx.decodeAudioData(data);
     if (gen !== this.generation) return;
     const env = envelope(audio);
+    const vis = visemeTrack(item.text, env);
+    const question = /\?\s*["»)]*$/.test(item.text);
     await new Promise<void>((resolve) => {
       const src = ctx.createBufferSource();
       src.buffer = audio; src.connect(this.analyser!);
       src.onended = () => resolve();
       const t0 = ctx.currentTime + 0.02;
-      this.source = src; this.env = { data: env, t0 };
+      this.source = src; this.env = { data: env, t0, vis, question };
       src.start(t0);
       const latency = ctx.outputLatency || ctx.baseLatency || 0;
       setTimeout(() => {
@@ -255,6 +275,7 @@ export class Speaker {
     return new Promise<void>((resolve, reject) => {
       if (!('speechSynthesis' in window)) return reject(new Error('no_tts'));
       const u = new SpeechSynthesisUtterance(item.text);
+      this.browserQuestion = /\?\s*["»)]*$/.test(item.text);
       u.lang = 'fr-FR'; u.rate = 1;
       const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith('fr'));
       if (voices.length) u.voice = voices.find((v) => /female|femme|amelie|audrey|marie|julie|denise|hortense/i.test(v.name) === (this.gender === 'female')) ?? voices[0];

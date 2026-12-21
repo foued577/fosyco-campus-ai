@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useI18n } from '../../lib/i18n';
 import { api, ApiError, streamTurn } from '../../lib/api';
 import { Recorder, Speaker } from '../../lib/speech';
+import { HandsFreeMic } from '../../lib/handsfree';
 import { Button, ErrorNotice, Loading, Modal, Notice, Spinner, Textarea, cx, useErrorText } from '../../components/ui';
 import { pick, type L10n, type Message, type Mode } from '../../lib/types';
 import type { AvatarState } from '../../components/Avatar3D';
@@ -10,10 +11,26 @@ import type { AvatarState } from '../../components/Avatar3D';
 const Avatar3D = lazy(() => import('../../components/Avatar3D').then((m) => ({ default: m.Avatar3D })));
 
 interface SimData {
-  simulation: { id: string; status: string; mode: Mode; level: string; title: L10n; max_questions: number; interviewer: { id: string; name: string; gender: 'female' | 'male' } };
+  simulation: { id: string; status: string; mode: Mode; level: string; title: L10n; max_questions: number; started_at: string; interviewer: { id: string; name: string; gender: 'female' | 'male' } };
   messages: Message[];
 }
 type Phase = 'loading' | 'ready' | 'ai' | 'student' | 'recording' | 'transcribing' | 'ended';
+type Metrics = { think_ms?: number; speak_ms?: number };
+/** Durée visée selon le niveau (minutes), identique au serveur */
+const TIME_BUDGET: Record<string, number> = { beginner: 15, intermediate: 18, advanced: 20, expert: 20 };
+const HF_KEY = 'fosyco.handsfree';
+const fmt = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+/** Niveau du micro en direct (barre animée hors de React pour rester fluide) */
+function MicMeter({ level }: { level: () => number }) {
+  const bar = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let raf = 0; let v = 0;
+    const tick = () => { v += (level() - v) * 0.35; if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0.04, v)})`; raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [level]);
+  return <span className="block h-1.5 w-24 overflow-hidden rounded-full bg-line"><span ref={bar} className="block h-full origin-left rounded-full bg-[var(--brand)]" /></span>;
+}
 
 export default function Room() {
   const { id } = useParams();
@@ -42,6 +59,19 @@ export default function Room() {
   const [askConsent, setAskConsent] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [handsFree, setHandsFree] = useState(() => { try { return localStorage.getItem(HF_KEY) === '1'; } catch { return false; } });
+  const [micOn, setMicOn] = useState(false);
+  /** Saisie au clavier en cours (mobile) : l'avatar se fait plus petit pour laisser la place au clavier */
+  const [typing, setTyping] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  /** Début de la réponse en cours (affichage du chronomètre) */
+  const [answerStart, setAnswerStart] = useState<number | null>(null);
+  const mic = useRef<HandsFreeMic | null>(null);
+  /** Moment où c'est à l'étudiant de répondre (fin de la voix de l'interlocuteur) : base du temps de réflexion */
+  const turnReadyAt = useRef<number | null>(null);
+  const recStart = useRef(0);
+  const voiceMetrics = useRef<Metrics | null>(null);
+  const phaseRef = useRef<Phase>('loading');
   const speaker = useRef<Speaker | null>(null);
   const recorder = useRef<Recorder | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -66,7 +96,7 @@ export default function Room() {
     return 'student';
   }, [id]);
 
-  const runTurn = useCallback(async (body: { content?: string; input_mode?: 'text' | 'voice'; end?: boolean }) => {
+  const runTurn = useCallback(async (body: { content?: string; input_mode?: 'text' | 'voice'; end?: boolean; metrics?: Metrics }) => {
     setError(null); setPhase('ai'); setStreaming(''); setLive(null); setRevealed(0);
     speaker.current?.beginReply();
     const ctrl = new AbortController(); abort.current = ctrl;
@@ -155,25 +185,33 @@ export default function Room() {
     }
   };
 
-  const send = async (content: string, inputMode: 'text' | 'voice') => {
+  const send = async (content: string, inputMode: 'text' | 'voice', metrics?: Metrics) => {
     const c = content.trim(); if (!c) return;
-    speaker.current?.stop();
+    speaker.current?.stop(); mic.current?.pause();
     setMessages((m) => [...m, { id: Date.now(), role: 'student', content: c, input_mode: inputMode, created_at: new Date().toISOString() }]);
-    setDraft(''); setDraftFromVoice(false);
-    await runTurn({ content: c, input_mode: inputMode });
+    setDraft(''); setDraftFromVoice(false); voiceMetrics.current = null; turnReadyAt.current = null; setAnswerStart(null);
+    await runTurn({ content: c, input_mode: inputMode, metrics: inputMode === 'voice' ? metrics : undefined });
   };
+  const sendDraft = () => send(draft, draftFromVoice ? 'voice' : 'text', voiceMetrics.current ?? undefined);
+  const thinkMs = () => (turnReadyAt.current ? Math.round(Math.max(0, performance.now() - turnReadyAt.current)) : undefined);
 
   const interrupt = () => { speaker.current?.stop(); abort.current?.abort(); };
 
   const startRecording = async () => {
     if (!micConsent) { setAskConsent(true); return; }
     speaker.current?.stop(); setError(null);
-    try { const r = new Recorder(); await r.start(); recorder.current = r; setPhase('recording'); }
+    try {
+      const think = thinkMs();
+      const r = new Recorder(); await r.start(); recorder.current = r; setPhase('recording');
+      recStart.current = performance.now(); voiceMetrics.current = { think_ms: voiceMetrics.current?.think_ms ?? think };
+    }
     catch { setNotice(t('room.mic.denied')); }
   };
   const stopRecording = async () => {
     const r = recorder.current; if (!r) return;
     setPhase('transcribing');
+    const spoke = Math.round(performance.now() - recStart.current);
+    voiceMetrics.current = { ...voiceMetrics.current, speak_ms: (voiceMetrics.current?.speak_ms ?? 0) + spoke };
     const blob = await r.stop(); recorder.current = null;
     const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
     const fd = new FormData(); fd.append('audio', blob, `answer.${ext}`);
@@ -186,7 +224,58 @@ export default function Room() {
   const grantMic = async () => {
     await api.post('/student/consents', { kind: 'microphone', granted: true });
     setMicConsent(true); setAskConsent(false);
+    // Consentement demandé en activant « mains libres » : on l'active dans la foulée
+    if (wantHandsFree.current) { wantHandsFree.current = false; setHandsFree(true); try { localStorage.setItem(HF_KEY, '1'); } catch { /* non mémorisé */ } }
   };
+  const wantHandsFree = useRef(false);
+
+  // --- Mains libres --------------------------------------------------------------------------
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
+  const toggleHandsFree = () => {
+    if (!handsFree && !micConsent) { wantHandsFree.current = true; setAskConsent(true); return; }
+    const v = !handsFree; setHandsFree(v);
+    try { localStorage.setItem(HF_KEY, v ? '1' : '0'); } catch { /* préférence non mémorisée */ }
+  };
+  // Le temps de réflexion commence quand l'interlocuteur a fini de parler
+  useEffect(() => {
+    if (phase === 'student' && !voiceActive && turnReadyAt.current === null) { turnReadyAt.current = performance.now(); setAnswerStart(Date.now()); }
+  }, [phase, voiceActive]);
+  // Ouverture du micro (une fois, il reste ouvert pendant l'entretien) et fermeture
+  const hfWanted = handsFree && oral && micConsent === true && !needsStart && phase !== 'ended' && HandsFreeMic.supported();
+  useEffect(() => {
+    if (!hfWanted) return;
+    const m = new HandsFreeMic();
+    m.isPlayback = () => Boolean(speaker.current?.active) && phaseRef.current === 'student';
+    m.onStart = (barge) => {
+      if (barge) { speaker.current?.stop(); turnReadyAt.current = performance.now(); setAnswerStart(Date.now()); }
+      voiceMetrics.current = { think_ms: barge ? 0 : thinkMs() };
+      setPhase('recording');
+    };
+    m.onUtterance = async (wav, speechMs) => {
+      setPhase('transcribing');
+      const fd = new FormData(); fd.append('audio', wav, 'answer.wav');
+      try {
+        const { text } = await api.upload<{ text: string }>('/voice/stt', fd);
+        if (text.trim()) { await send(text, 'voice', { ...voiceMetrics.current, speak_ms: speechMs }); return; }
+        setNotice(t('room.hf.nothing'));
+      } catch (e) { setNotice(err(e)); }
+      setPhase('student');
+    };
+    let live = true;
+    m.start().then(() => { if (live) { mic.current = m; setMicOn(true); } else m.stop(); })
+      .catch(() => { if (!live) return; setNotice(t('room.hf.failed')); setHandsFree(false); });
+    return () => { live = false; m.stop(); if (mic.current === m) mic.current = null; setMicOn(false); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hfWanted]);
+  // Écoute armée quand c'est à l'étudiant et que l'interlocuteur s'est tu
+  useEffect(() => {
+    const m = mic.current; if (!m || !micOn) return;
+    if (phase === 'student' && !voiceActive) m.listen();
+    else if (phase !== 'recording') m.pause();
+  }, [phase, voiceActive, micOn]);
+  // Chronomètres (réponse en cours, durée totale)
+  useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(iv); }, []);
+  const micLevel = useCallback(() => mic.current?.level() ?? 0, []);
 
   const finish = async () => {
     setConfirmEnd(false); interrupt();
@@ -199,6 +288,13 @@ export default function Room() {
   if (!data) return <Loading />;
 
   const answered = messages.filter((m) => m.role === 'student').length;
+  const budget = TIME_BUDGET[data.simulation.level] ?? 18;
+  const elapsedMin = Math.max(0, Math.floor((now - new Date(data.simulation.started_at).getTime()) / 60000));
+  const answerMs = (phase === 'student' || phase === 'recording') && !voiceActive && answerStart !== null ? Math.max(0, now - answerStart) : null;
+  const hfActive = handsFree && micOn;
+  const hfStatus = phase === 'recording' ? t('room.hf.speaking') : phase === 'transcribing' ? t('room.mic.transcribing')
+    : phase === 'ai' ? t('room.thinking', { name }) : voiceActive ? t('room.hf.wait') : t('room.hf.listening');
+  const micIcon = <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>;
   // Tant que la voix prépare sa phrase, l'avatar « réfléchit » (il n'écoute pas encore)
   const avatarState: AvatarState = speaking ? 'speaking' : phase === 'ai' || voiceActive ? 'thinking' : phase === 'recording' || phase === 'student' ? 'listening' : 'idle';
   const lastIsStudent = messages[messages.length - 1]?.role === 'student';
@@ -232,7 +328,8 @@ export default function Room() {
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold">{pick(data.simulation.title, lang)}</h1>
-          <p className="text-sm text-ink-soft">{name} · {t(`mode.${mode}`)} · {t(`level.${data.simulation.level}`)} · {t('room.question', { n: Math.min(answered + 1, data.simulation.max_questions) })} / {data.simulation.max_questions}</p>
+          <p className="text-sm text-ink-soft">{name} · {t(`mode.${mode}`)} · {t(`level.${data.simulation.level}`)} · {t('room.question', { n: Math.min(answered + 1, data.simulation.max_questions) })} / {data.simulation.max_questions}
+            {phase !== 'ended' && <> · <span className="tabular-nums">{t('room.timer.total', { m: elapsedMin, b: budget })}</span></>}</p>
         </div>
         <div className="flex gap-2">
           {oral && <Button size="sm" variant="secondary" onClick={() => setMuted((m) => !m)}>{muted ? t('room.unmute') : t('room.mute')}</Button>}
@@ -242,9 +339,10 @@ export default function Room() {
 
       <div className={cx('grid flex-1 gap-6', showAvatar && 'lg:grid-cols-[minmax(320px,1fr)_1.1fr]')}>
         {showAvatar && (
-          <div className="relative h-[42vh] min-h-[280px] overflow-hidden rounded-[22px] bg-gradient-to-b from-[#24325f] to-[#14213d] lg:sticky lg:top-6 lg:h-[calc(100dvh-12rem)]">
+          <div className={cx('sticky top-14 z-10 overflow-hidden rounded-[22px] bg-gradient-to-b from-[#24325f] to-[#14213d] transition-[height] duration-300 sm:static lg:sticky lg:top-6 lg:h-[calc(100dvh-12rem)]',
+            typing ? 'h-[20svh] min-h-[140px] sm:h-[42vh] sm:min-h-[280px]' : 'h-[34svh] min-h-[220px] sm:h-[42vh] sm:min-h-[280px]')}>
             <Suspense fallback={<div className="grid h-full place-items-center text-paper"><Spinner />{t('room.avatar.loading')}</div>}>
-              <Avatar3D persona={{ id: data.simulation.interviewer.id, gender: data.simulation.interviewer.gender }} state={avatarState} level={() => speaker.current?.level() ?? 0} onError={() => { setAvatarFailed(true); setNotice(t('room.avatar.failed')); }} />
+              <Avatar3D persona={{ id: data.simulation.interviewer.id, gender: data.simulation.interviewer.gender }} state={avatarState} level={() => speaker.current?.level() ?? 0} viseme={() => speaker.current?.viseme() ?? -2} question={() => speaker.current?.question ?? false} onError={() => { setAvatarFailed(true); setNotice(t('room.avatar.failed')); }} />
             </Suspense>
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-4 text-paper"><span className="font-bold">{name}</span></div>
           </div>
@@ -252,7 +350,7 @@ export default function Room() {
         <div className="flex min-w-0 flex-col">
           <div className="flex-1">{transcript}</div>
 
-          <div className="sticky bottom-0 mt-6 space-y-3 bg-paper pb-2 pt-3">
+          <div className="sticky bottom-0 mt-6 space-y-3 bg-paper pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3">
             {voicePrep !== null && <p className="text-sm text-ink-soft" role="status">{t('room.voice.preparing', { pct: Math.round(voicePrep * 100) })}</p>}
             {notice && <Notice tone="warn" action={<button className="text-sm font-bold" onClick={() => setNotice('')}>{t('common.close')}</button>}>{notice}</Notice>}
             {error && (
@@ -273,7 +371,26 @@ export default function Room() {
             ) : (
               <>
                 {(speaking || phase === 'ai') && oral && <Button size="sm" variant="secondary" onClick={interrupt}>{t('room.interrupt')}</Button>}
-                {oral && Recorder.supported() && (
+                {oral && HandsFreeMic.supported() && (
+                  <label className="flex cursor-pointer items-start gap-3 text-sm">
+                    <input type="checkbox" role="switch" checked={handsFree} onChange={toggleHandsFree} className="mt-0.5 size-4 accent-[var(--brand)]" />
+                    <span><span className="font-bold">{t('room.handsfree')}</span><span className="block text-ink-soft">{handsFree ? t('room.hf.headset') : t('room.handsfree.d')}</span></span>
+                  </label>
+                )}
+                {answerMs !== null && (
+                  <p className={cx('text-sm tabular-nums', answerMs > 150_000 ? 'font-bold text-rose' : 'text-ink-soft')} role="timer">
+                    {t('room.timer.answer', { t: fmt(answerMs) })}{answerMs > 150_000 && ` · ${t('room.timer.long')}`}
+                  </p>
+                )}
+                {hfActive ? (
+                  <div className="flex items-center gap-3 rounded-[14px] border border-line bg-surface px-4 py-3" role="status" aria-live="polite">
+                    <span className={cx('grid size-12 shrink-0 place-items-center rounded-full text-white', phase === 'recording' ? 'recording bg-rose' : 'bg-[var(--brand)]', (phase === 'ai' || phase === 'transcribing') && 'opacity-50')}>{micIcon}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold">{hfStatus}</p>
+                      {(phase === 'student' || phase === 'recording') && <div className="mt-1.5"><MicMeter level={micLevel} /></div>}
+                    </div>
+                  </div>
+                ) : oral && Recorder.supported() && (
                   <div className="flex items-center gap-3">
                     {phase === 'recording'
                       ? <button onClick={stopRecording} className="recording grid size-16 place-items-center rounded-full bg-rose text-white" aria-label={t('room.mic.stop')}><span className="size-5 rounded-sm bg-white" /></button>
@@ -285,10 +402,11 @@ export default function Room() {
                 )}
                 {oral && !Recorder.supported() && <p className="text-sm text-ink-soft">{t('room.mic.unsupported')}</p>}
                 {draftFromVoice && <p className="text-sm font-bold">{t('room.editTranscript')}</p>}
-                <form onSubmit={(e) => { e.preventDefault(); send(draft, draftFromVoice ? 'voice' : 'text'); }} className="flex items-end gap-2">
+                <form onSubmit={(e) => { e.preventDefault(); sendDraft(); }} className="flex items-end gap-2">
                   <label className="sr-only" htmlFor="answer">{t('room.placeholder')}</label>
                   <Textarea id="answer" lang="fr" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('room.placeholder')} rows={oral ? 2 : 3} maxLength={4000} disabled={phase !== 'student'}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(draft, draftFromVoice ? 'voice' : 'text'); } }} className="flex-1 resize-none" />
+                    onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendDraft(); } }} className="flex-1 resize-none" />
                   <Button type="submit" disabled={phase !== 'student' || !draft.trim()}>{t('room.send')}</Button>
                 </form>
                 {!oral && <p className="text-xs text-ink-soft">{t('room.tips')}</p>}

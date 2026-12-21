@@ -4,13 +4,16 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { useI18n } from '../lib/i18n';
+import { VISEMES, isVowel } from '../lib/visemes';
 
 /**
  * Interlocuteur 3D : personnages Microsoft Rocketbox (licence MIT, voir /avatars/LICENSE-Microsoft-Rocketbox.txt),
  * convertis en GLB compressés (≈ 0,4 à 1 Mo) avec squelette et 36 expressions faciales.
  * Comportements : posture naturelle (bras le long du corps), respiration, mouvements de tête selon l'état,
  * clignements, micro-saccades du regard, regard pensif en réflexion, léger sourire à l'écoute,
- * lèvres pilotées par le niveau audio réel (visèmes + ouverture de la mâchoire).
+ * lèvres pilotées par le son réel : forme de la bouche selon les sons prononcés (visèmes calculés à
+ * partir du texte et calés sur l'enveloppe audio), ouverture selon le volume ; gestes des mains sur les
+ * mots accentués, sourcils levés sur les questions, expression concentrée en réflexion.
  */
 export type AvatarState = 'idle' | 'listening' | 'thinking' | 'speaking';
 export interface Persona { id: string; gender: 'female' | 'male' }
@@ -19,15 +22,26 @@ const MODELS = new Set(['claire', 'karim', 'helene', 'samuel']);
 /** Formes de bouche de la parole, avec leur poids : voyelles ouvertes et consonnes surtout, peu de voyelles arrondies */
 const VOWELS = ['AA_VI_10_aa', 'AA_VI_11_E', 'AA_VI_12_I', 'AA_VI_04_DD', 'AA_VI_08_nn', 'AA_VI_07_SS', 'AA_VI_13_O'];
 const VOWEL_GAIN = [0.55, 0.6, 0.55, 0.6, 0.6, 0.5, 0.35];
+/** Intensité de chaque visème (ordre de VISEMES) : lèvres bien fermées sur PP, formes plus discrètes ailleurs */
+const VISEME_GAIN = [0.95, 0.75, 0.5, 0.55, 0.5, 0.65, 0.55, 0.5, 0.5, 0.72, 0.62, 0.58, 0.62, 0.7];
 
 /** Os par nom, quel que soit le nettoyage des noms fait par le chargeur (« Bip01 Head » → « Bip01_Head »). */
 const boneOf = (root: THREE.Object3D, name: string) => root.getObjectByName(name) ?? root.getObjectByName(name.replace(/ /g, '_')) ?? null;
 
-export function Avatar3D({ persona, state, level, onError }: { persona: Persona; state: AvatarState; level: () => number; onError: () => void }) {
+export function Avatar3D({ persona, state, level, viseme, question, onError }: {
+  persona: Persona; state: AvatarState; level: () => number;
+  /** Visème en cours (indice dans VISEMES, -1 repos, -2 inconnu) */
+  viseme?: () => number;
+  /** La phrase prononcée est une question */
+  question?: () => boolean;
+  onError: () => void;
+}) {
   const { t } = useI18n();
   const mount = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state); stateRef.current = state;
   const levelRef = useRef(level); levelRef.current = level;
+  const visemeRef = useRef(viseme); visemeRef.current = viseme;
+  const questionRef = useRef(question); questionRef.current = question;
   // Rappel d'erreur gardé en référence : la scène n'est construite qu'une fois par interlocuteur.
   const onErrorRef = useRef(onError); onErrorRef.current = onError;
   const [progress, setProgress] = useState<number | null>(0);
@@ -40,7 +54,10 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
     } catch { onErrorRef.current(); return; }
     let disposed = false;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    // Téléphones et appareils modestes : résolution plus basse et 30 images/s hors parole (batterie, chaleur)
+    const lowPower = window.matchMedia('(max-width: 640px), (pointer: coarse)').matches
+      || (navigator.hardwareConcurrency ?? 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, lowPower ? 1.5 : 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -65,6 +82,7 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
     const rig: Record<string, Rig | null> = {};
     const fwd = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(1, 0, 0);
     const headPos = new THREE.Vector3();
+    const armOut: Record<'L' | 'R', number> = { L: 1, R: -1 };
     let ready = false;
 
     const setMorph = (name: string, value: number) => {
@@ -153,7 +171,11 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
         aim(fore, hand, right.clone().multiplyScalar(out * 0.06).addScaledVector(up, -0.82).addScaledVector(fwd, 0.4));
       }
       model.updateMatrixWorld(true);
-      for (const name of ['Bip01 Spine2', 'Bip01 Neck', 'Bip01 Head']) {
+      for (const side of ['L', 'R'] as const) {
+        const upper = boneOf(model, `Bip01 ${side} UpperArm`);
+        armOut[side] = Math.sign(upper?.getWorldPosition(new THREE.Vector3()).sub(headPos).dot(right) ?? (side === 'L' ? 1 : -1)) || 1;
+      }
+      for (const name of ['Bip01 Spine2', 'Bip01 Neck', 'Bip01 Head', 'Bip01 L UpperArm', 'Bip01 R UpperArm', 'Bip01 L Forearm', 'Bip01 R Forearm', 'Bip01 L Hand', 'Bip01 R Hand', 'Bip01 L Clavicle', 'Bip01 R Clavicle']) {
         const b = boneOf(model, name) as THREE.Bone | null;
         if (!b) { rig[name] = null; continue; }
         const baseW = b.getWorldQuaternion(new THREE.Quaternion());
@@ -181,9 +203,15 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
     // Énergie de la voix : « act » suit la parole lentement (gestes), « beat » marque les syllabes accentuées
     let act = 0, avg = 0;
     const vowelW = new Float32Array(VOWELS.length);
+    const visW = new Float32Array(VISEMES.length);
+    // Gestes : impulsion par main (0..1) déclenchée sur les syllabes accentuées, avec un temps de repos
+    const gest = { L: 0, R: 0 }, gestT = { L: 0, R: 0 }, gestKind = { L: 0, R: 0 };
+    let gestCool = 1.5, nextSide: 'L' | 'R' = 'R', brow = 0, tilt = 0, focus = 0;
 
+    let frameNo = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
+      if (lowPower && stateRef.current !== 'speaking' && (frameNo++ & 1)) return;
       const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
       if (!ready) { renderer.render(scene, camera); return; }
       const t = now / 1000, st = stateRef.current;
@@ -212,20 +240,47 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
 
       // Sourcils et sourire selon l'état
       const listening = st === 'listening' ? 1 : 0;
-      setMorph('AK_03_BrowInnerUp', st === 'thinking' ? 0.3 : listening * 0.12 + lvl * 0.06);
+      setMorph('AK_03_BrowInnerUp', st === 'thinking' ? 0.12 : listening * 0.12 + lvl * 0.06 + brow * 0.18);
       setMorph('AK_44_MouthSmileLeft', listening * 0.22 + (st === 'idle' ? 0.1 : 0));
       setMorph('AK_45_MouthSmileRight', listening * 0.22 + (st === 'idle' ? 0.1 : 0));
 
-      // Lèvres : ouverture suivant le niveau audio, voyelles variées pour éviter un effet mécanique
+      // Lèvres : ouverture suivant le niveau audio réel
       open += (lvl - open) * Math.min(1, dt * 22);
-      vowelT -= dt;
-      if (vowelT <= 0) { vowel = Math.floor(Math.random() * VOWELS.length); vowelT = 0.08 + Math.random() * 0.08; }
-      for (let i = 0; i < VOWELS.length; i++) {
-        vowelW[i] += ((i === vowel ? open : 0) - vowelW[i]) * Math.min(1, dt * 18);
-        setMorph(VOWELS[i], vowelW[i] * VOWEL_GAIN[i]);
+      const vis = st === 'speaking' ? (visemeRef.current?.() ?? -2) : -1;
+      if (vis !== -2) {
+        // Forme de la bouche selon le son prononcé (voix naturelle) : voyelles modulées par le volume,
+        // consonnes tenues (lèvres fermées sur « m/b/p » même à faible volume)
+        for (let i = 0; i < VISEMES.length; i++) {
+          const target = i === vis ? (isVowel(i) ? 0.35 + Math.min(1, open * 1.4) * 0.65 : 0.85) * VISEME_GAIN[i] : 0;
+          visW[i] += (target - visW[i]) * Math.min(1, dt * 26);
+          setMorph(VISEMES[i], visW[i]);
+        }
+        for (let i = 0; i < VOWELS.length; i++) vowelW[i] = 0;
+        const closed = vis === 0 ? 1 : 0;
+        setMorph('AK_25_JawOpen', open * 0.18 * (1 - closed));
+        setMorph('AA_VI_00_Sil', vis < 0 ? 1 - Math.min(1, open * 2) : 0);
+      } else {
+        // Voix du système (pas d'accès au son) : formes variées au rythme des mots
+        for (let i = 0; i < VISEMES.length; i++) { visW[i] += (0 - visW[i]) * Math.min(1, dt * 18); setMorph(VISEMES[i], visW[i]); }
+        vowelT -= dt;
+        if (vowelT <= 0) { vowel = Math.floor(Math.random() * VOWELS.length); vowelT = 0.08 + Math.random() * 0.08; }
+        for (let i = 0; i < VOWELS.length; i++) {
+          vowelW[i] += ((i === vowel ? open : 0) - vowelW[i]) * Math.min(1, dt * 18);
+          setMorph(VOWELS[i], vowelW[i] * VOWEL_GAIN[i]);
+        }
+        setMorph('AK_25_JawOpen', open * 0.18);
+        setMorph('AA_VI_00_Sil', 1 - Math.min(1, open * 2));
       }
-      setMorph('AK_25_JawOpen', open * 0.18);
-      setMorph('AA_VI_00_Sil', 1 - Math.min(1, open * 2));
+
+      // Expressions : sourcils levés sur une question, regard concentré en réflexion
+      const q = st === 'speaking' && Boolean(questionRef.current?.());
+      brow += ((q ? 1 : 0) - brow) * Math.min(1, dt * 3);
+      tilt += ((q ? 1 : 0) - tilt) * Math.min(1, dt * 2);
+      focus += ((st === 'thinking' ? 1 : 0) - focus) * Math.min(1, dt * 2.5);
+      setMorph('AK_04_BrowOuterUpLeft', brow * 0.3); setMorph('AK_05_BrowOuterUpRight', brow * 0.3);
+      setMorph('AK_01_BrowDownLeft', focus * 0.22); setMorph('AK_02_BrowDownRight', focus * 0.22);
+      setMorph('AK_19_EyeSquintLeft', focus * 0.18); setMorph('AK_20_EyeSquintRight', focus * 0.18);
+      setMorph('AK_27_MouthClose', focus * 0.12);
 
       // Tête et buste : respiration, hochements d'écoute, emphase en parole
       if (!reduce) {
@@ -236,11 +291,29 @@ export function Avatar3D({ persona, state, level, onError }: { persona: Persona;
         avg += (lvl - avg) * Math.min(1, dt * 3);
         const beat = Math.max(0, lvl - avg) * 0.09; // accent : la tête « appuie » sur les syllabes fortes
         const talk = act * Math.sin(t * 2.1) * 0.02 + beat;
+        // Gestes des mains sur les syllabes accentuées (alternance des mains, pauses entre deux gestes)
+        gestCool -= dt;
+        if (st === 'speaking' && gestCool <= 0 && lvl - avg > 0.16 && act > 0.25) {
+          const side = nextSide; nextSide = side === 'L' ? 'R' : 'L';
+          if (Math.random() < 0.35) { gestT.L = 1; gestT.R = 1; gestKind.L = gestKind.R = 1; } // geste des deux mains, paumes ouvertes
+          else { gestT[side] = 1; gestKind[side] = Math.random() < 0.5 ? 0 : 1; }
+          gestCool = 1.4 + Math.random() * 1.8;
+        }
+        for (const side of ['L', 'R'] as const) {
+          gestT[side] = Math.max(0, gestT[side] - dt * (st === 'speaking' ? 0.9 : 2.5));
+          gest[side] += (gestT[side] - gest[side]) * Math.min(1, dt * (gestT[side] > gest[side] ? 5 : 2.2));
+          const g = gest[side], out = armOut[side], open = gestKind[side];
+          // Avant-bras levé vers l'avant ; « paume ouverte » : main tournée vers l'extérieur
+          pose(rig[`Bip01 ${side} UpperArm`], -g * 0.14, 0, out * g * 0.06);
+          pose(rig[`Bip01 ${side} Forearm`], -g * (0.55 + Math.sin(t * 3.1 + (side === 'L' ? 0 : 1.3)) * 0.05), out * g * open * 0.25, 0);
+          pose(rig[`Bip01 ${side} Hand`], g * 0.1, out * g * open * 0.35, -out * g * 0.12);
+          pose(rig[`Bip01 ${side} Clavicle`], 0, 0, out * (tilt * 0.035 + breathe * 0.5));
+        }
         pose(rig['Bip01 Spine2'], breathe, act * Math.sin(t * 0.8) * 0.02, 0);
         pose(rig['Bip01 Neck'], nod * 0.4 + Math.sin(t * 0.6) * 0.012, Math.sin(t * 0.37) * 0.03, 0);
         pose(rig['Bip01 Head'], nod * 0.6 + talk + (st === 'thinking' ? -0.05 : 0),
           Math.sin(t * 0.45) * 0.045 + gx * 0.08 + act * Math.sin(t * 1.05) * 0.03,
-          Math.sin(t * 0.29) * 0.02 + (st === 'thinking' ? 0.06 : st === 'listening' ? -0.035 : 0));
+          Math.sin(t * 0.29) * 0.02 + (st === 'thinking' ? 0.06 : st === 'listening' ? -0.035 : 0) + tilt * 0.05);
       }
       renderer.render(scene, camera);
     };

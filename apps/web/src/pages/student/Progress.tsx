@@ -5,13 +5,14 @@ import { api } from '../../lib/api';
 import { useAsync } from '../../lib/useAsync';
 import { Badge, Button, Empty, ErrorNotice, Field, Input, Loading, PageHeader, Panel, ScoreBar, Select } from '../../components/ui';
 import { LineChart } from '../../components/charts';
-import type { L10n } from '../../lib/types';
+import type { L10n, OralSummary } from '../../lib/types';
 
 const CRITS = ['presentation', 'background_coherence', 'study_project', 'motivation', 'professional_project', 'oral_expression', 'argumentation', 'clarity', 'responsiveness'];
 interface Data {
   timeline: { simulation_id: string; overall_score: number; created_at: string; title: L10n }[];
   byCriterion: { key: string; avg: number; n: number; last: number }[];
   goals: { id: string; title: string; criterion: string | null; target_score: number | null; status: string; created_at: string }[];
+  oral?: { simulation_id: string; started_at: string; summary: OralSummary }[];
   recommendations: { items: { kind: string; criterion?: string; scenario_code: string; avg?: number }[] };
 }
 
@@ -45,6 +46,24 @@ export default function Progress() {
           </Panel>
         </>
       )}
+      {(() => {
+        // Évolution à l'oral : séances avec au moins une réponse orale mesurée
+        const oral = (data.oral ?? []).filter((o) => o.summary.voice_answers > 0);
+        if (oral.length < 1) return null;
+        const series: [string, (s: OralSummary) => number | null][] = [
+          ['progress.oral.wpm', (s) => s.avg_wpm], ['progress.oral.fillers', (s) => s.fillers_per_100], ['progress.oral.think', (s) => s.avg_think_s],
+        ];
+        return (
+          <Panel title={t('progress.oral')}>
+            <div className="grid gap-6 lg:grid-cols-3">
+              {series.map(([label, pick]) => {
+                const pts = oral.map((o) => ({ label: formatDate(o.started_at, lang), value: pick(o.summary) })).filter((p): p is { label: string; value: number } => p.value !== null);
+                return <div key={label}><p className="mb-2 text-sm font-bold">{t(label)}</p>{pts.length ? <LineChart points={pts} height={150} max={Math.ceil(Math.max(5, ...pts.map((p) => p.value)) * 1.25)} /> : <p className="text-sm text-ink-soft">—</p>}</div>;
+              })}
+            </div>
+          </Panel>
+        );
+      })()}
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title={t('progress.goals')}>
           <ul className="mb-5 divide-y divide-line">

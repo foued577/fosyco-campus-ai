@@ -85,7 +85,7 @@ describe('entretien complet', () => {
   });
   it('l\'historique de conversation est transmis au modèle (contexte conservé)', async () => {
     await T.s1.post(`/api/simulations/${simId}/turn`, { content: 'Je m\'appelle Awa, j\'ai une licence en gestion obtenue à Dakar en 2024.' });
-    await T.s1.post(`/api/simulations/${simId}/turn`, { content: 'Je souhaite faire un master en informatique car le numérique me passionne.' });
+    await T.s1.post(`/api/simulations/${simId}/turn`, { content: 'Euh je souhaite faire un master en informatique car le numérique me passionne.', input_mode: 'voice', metrics: { think_ms: 2400, speak_ms: 6000 } });
     const msgs = fake.requests.at(-1).messages;
     expect(msgs.some((m: any) => m.role === 'user' && m.content.includes('licence en gestion obtenue'))).toBe(true);
     expect(msgs.filter((m: any) => m.role === 'assistant').length).toBe(2);
@@ -119,6 +119,22 @@ describe('entretien complet', () => {
     expect(ev.report.answers_to_improve).toHaveLength(1);
     expect(ev.report.disclaimer).toMatch(/ni une note officielle/);
   });
+  it('coaching oral : mesures enregistrées et indicateurs calculés', async () => {
+    const d = (await T.s1.get(`/api/simulations/${simId}`)).body;
+    const voice = d.messages.find((m: any) => m.input_mode === 'voice');
+    expect(voice.metrics).toEqual({ think_ms: 2400, speak_ms: 6000 });
+    expect(d.coaching.summary.answers).toBe(3);
+    expect(d.coaching.summary.voice_answers).toBe(1);
+    expect(d.coaching.summary.avg_wpm).toBe(130); // 13 mots en 6 s
+    expect(d.coaching.summary.avg_think_s).toBe(2.4);
+    expect(d.coaching.summary.top_fillers[0]).toEqual({ word: 'euh', count: 1 });
+    const p = (await T.s1.get('/api/student/progress')).body;
+    expect(p.oral).toHaveLength(1);
+  });
+  it('mesures invalides refusées', async () => {
+    const r = await T.s1.post(`/api/simulations/${simId}/turn`, { content: 'x', metrics: { think_ms: -1 } });
+    expect(r.status).toBe(400);
+  });
   it('simulation close : plus aucun tour possible', async () => {
     expect((await T.s1.post(`/api/simulations/${simId}/turn`, { content: 'encore' })).status).toBe(409);
   });
@@ -137,6 +153,17 @@ describe('entretien complet', () => {
     expect(s.difficulties.length).toBeGreaterThan(0);
     // L'autre établissement ne voit rien
     expect((await O.admin.get('/api/pedagogy/stats')).body.totals.simulations).toBe(0);
+  });
+  it('séance suivante : l\'interlocuteur vérifie les points faibles relevés', async () => {
+    const sc = (await T.s1.get('/api/pedagogy/scenarios')).body.find((s: any) => s.code === 'classic');
+    const r = await T.s1.post('/api/simulations', { scenario_id: sc.id, level: 'expert', mode: 'text' });
+    await T.s1.post(`/api/simulations/${r.body.id}/turn`, {});
+    const sys = fake.requests.at(-1).messages[0].content;
+    expect(sys).toContain('POINTS À VÉRIFIER');
+    expect(sys).toContain('DÉROULÉ CONSEILLÉ');
+    expect(sys).toContain('Niveau EXPERT');
+    expect(sys).toContain('environ 20 minutes');
+    await T.s1.post(`/api/simulations/${r.body.id}/finish`);
   });
 });
 

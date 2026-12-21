@@ -137,9 +137,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[260px_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[260px_1fr] print:block">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">{t('nav.skip')}</a>
-      <aside className={cx('fixed inset-y-0 start-0 z-40 flex w-[260px] flex-col border-e border-line bg-surface transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0', open ? 'translate-x-0' : 'max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full')}>
+      <aside className={cx('print:hidden fixed inset-y-0 start-0 z-40 flex w-[260px] flex-col border-e border-line bg-surface transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0', open ? 'translate-x-0' : 'max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full')}>
         <div className="flex h-16 items-center px-5"><Link to="/app"><Logo name={wl ? (tenant?.branding.display_name || tenant?.name) : undefined} logoUrl={wl ? tenant?.branding.logo_data_url : undefined} /></Link></div>
         {tenant && !wl && <div className="mx-5 mb-3 truncate rounded-md bg-paper px-3 py-2 text-sm"><span className="text-ink-soft">{t(`role.${role}`)}</span><br /><span className="font-bold">{tenant.branding.display_name || tenant.name}</span></div>}
         <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Navigation">
@@ -163,12 +163,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-[#14213d]/40 lg:hidden" onClick={() => setOpen(false)} />}
       <div className="min-w-0">
-        <div className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-paper/90 px-4 backdrop-blur lg:hidden">
+        <div className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-paper/90 px-4 backdrop-blur lg:hidden print:hidden">
           <button onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-md border border-line" aria-label="Menu">{I('M3 6h18M3 12h18M3 18h18')}</button>
           <Logo compact />
         </div>
-        {aiDown && <div className="border-b border-saffron/50 bg-saffron-soft px-5 py-2.5 text-sm" role="status">{t(aiDown === 'not_hosted' ? 'banner.aiNotHosted' : 'banner.aiDown')}</div>}
-        <main id="main" className="mx-auto max-w-6xl px-5 py-8 lg:px-10">{children}</main>
+        {aiDown && <div className="print:hidden border-b border-saffron/50 bg-saffron-soft px-5 py-2.5 text-sm" role="status">{t(aiDown === 'not_hosted' ? 'banner.aiNotHosted' : 'banner.aiDown')}</div>}
+        <main id="main" className="mx-auto max-w-6xl px-5 py-8 lg:px-10 print:max-w-none print:p-0">{children}</main>
       </div>
     </div>
   );

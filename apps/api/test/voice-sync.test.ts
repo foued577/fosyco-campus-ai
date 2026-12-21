@@ -74,3 +74,68 @@ describe('correctifs de piper-tts-web', () => {
     expect(() => patchPiper(lib.replace('const speakerId = 0;', ''))).toThrow(/locuteur/);
   });
 });
+
+import { SpeechDetector, VAD, encodeWav } from '../../web/src/lib/handsfree';
+
+describe('mains libres : détection de la parole', () => {
+  const F = 43; // durée d'une trame (ms)
+  const run = (d: SpeechDetector, frames: number, rms: number, playback = false) => {
+    const evs: string[] = [];
+    for (let i = 0; i < frames; i++) { const e = d.frame(rms, F, playback, true); if (e) evs.push(e); }
+    return evs;
+  };
+  it('démarre sur la voix, s\'arrête après le silence', () => {
+    const d = new SpeechDetector(); run(d, 20, 0.004); d.listen();
+    expect(run(d, 2, 0.004)).toEqual([]);
+    expect(run(d, 5, 0.1)).toEqual(['start']);
+    expect(run(d, 20, 0.1)).toEqual([]);
+    const tail = run(d, Math.ceil(VAD.silenceMs / F) + 1, 0.003);
+    expect(tail).toEqual(['end']);
+  });
+  it('ignore un bruit bref (toux, clic)', () => {
+    const d = new SpeechDetector(); d.listen();
+    expect(run(d, 4, 0.2)).toEqual(['start']);
+    expect(run(d, Math.ceil(VAD.silenceMs / F) + 1, 0.002)).toEqual(['discard']);
+  });
+  it('au repos, ne capture rien ; pendant la voix de l\'avatar, seule une parole franche et prolongée coupe la parole', () => {
+    const d = new SpeechDetector();
+    expect(run(d, 30, 0.1)).toEqual([]);
+    expect(run(d, 30, 0.04, true)).toEqual([]);          // écho résiduel de l'avatar : ignoré
+    expect(run(d, 12, 0.15, true)).toEqual(['barge']);  // l'étudiant parle franchement
+  });
+  it('le seuil suit le bruit de fond', () => {
+    const d = new SpeechDetector(); run(d, 200, 0.012);
+    d.listen();
+    expect(run(d, 10, 0.03)).toEqual([]); // juste au-dessus d'un fond bruyant : pas de déclenchement
+    expect(run(d, 5, 0.12)).toEqual(['start']);
+  });
+  it('encode un WAV 16 kHz mono valide', async () => {
+    const x = new Float32Array(48000).map((_, i) => Math.sin(i / 10) * 0.5);
+    const wav = encodeWav([x.subarray(0, 24000), x.subarray(24000)], 48000, 16000);
+    const b = new DataView(await wav.arrayBuffer());
+    expect(String.fromCharCode(b.getUint8(0), b.getUint8(1), b.getUint8(2), b.getUint8(3))).toBe('RIFF');
+    expect(b.getUint32(24, true)).toBe(16000);
+    expect(b.getUint32(40, true)).toBe(16000 * 2);
+    expect(wav.type).toBe('audio/wav');
+  });
+});
+
+import { VISEMES, textToVisemes, visemeTrack } from '../../web/src/lib/visemes';
+
+describe('visèmes (forme de la bouche)', () => {
+  const names = (t: string) => textToVisemes(t).map((i) => VISEMES[i].slice(9));
+  it('lèvres fermées sur m/b/p, arrondies sur « ou », dents sur « f/v »', () => {
+    expect(names('mot')).toEqual(['PP', 'O']);
+    expect(names('vous')).toEqual(['FF', 'U']);
+    expect(names('France')).toEqual(['FF', 'RR', 'aa', 'nn', 'SS']);
+    expect(names('bonjour')).toEqual(['PP', 'O', 'nn', 'CH', 'U', 'RR']);
+  });
+  it('répartit les visèmes sur les seuls passages voisés', () => {
+    const env = new Float32Array(100); env.fill(0.3, 20, 60);
+    const tr = visemeTrack('papa', env);
+    expect(tr[10]).toBe(-1); expect(tr[80]).toBe(-1);
+    expect(VISEMES[tr[20]]).toBe('AA_VI_01_PP');
+    expect(VISEMES[tr[59]]).toBe('AA_VI_10_aa');
+    expect(new Set([...tr.slice(20, 60)]).size).toBe(2);
+  });
+});

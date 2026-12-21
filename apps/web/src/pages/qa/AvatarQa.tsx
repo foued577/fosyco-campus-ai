@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { speakWithVoice } from '../../lib/piperClient';
+import { textToVisemes } from '../../lib/visemes';
 import type { AvatarState } from '../../components/Avatar3D';
 
 const Avatar3D = lazy(() => import('../../components/Avatar3D').then((m) => ({ default: m.Avatar3D })));
@@ -60,18 +61,23 @@ export default function AvatarQa() {
   // Niveau sonore simulé : syllabes irrégulières, comme une voix
   const level = () => { const t = performance.now() / 1000; return Math.max(0, Math.sin(t * 9) * 0.5 + Math.sin(t * 3.3) * 0.35 + 0.15); };
   const list = only ? PERSONAS.filter((p) => p.id === only) : PERSONAS;
+  // Visèmes simulés : la phrase de test, environ 11 sons par seconde, bouche au repos dans les creux
+  const [question, setQuestion] = useState(false);
+  const seq = textToVisemes(PHRASE);
+  const viseme = () => { const t = performance.now() / 1000; return level() < 0.12 ? -1 : seq[Math.floor(t * 11) % seq.length]; };
   return (
     <main className="min-h-dvh bg-[#0f1830] p-4 text-paper">
       <div className="mb-3 flex flex-wrap gap-2" data-qa="controls">
         {STATES.map((s) => <button key={s} data-qa={`state-${s}`} onClick={() => setState(s)} className={`rounded px-3 py-1 ${s === state ? 'bg-paper text-ink' : 'bg-white/10'}`}>{s}</button>)}
         <button onClick={() => setOnly(null)} className="rounded bg-white/10 px-3 py-1">tous</button>
+        <button data-qa="question" onClick={() => setQuestion((q) => !q)} className={`rounded px-3 py-1 ${question ? 'bg-paper text-ink' : 'bg-white/10'}`}>question</button>
         {PERSONAS.map((p) => <button key={p.id} data-qa={`only-${p.id}`} onClick={() => setOnly(p.id)} className="rounded bg-white/10 px-3 py-1">{p.id}</button>)}
       </div>
       <div className={`grid gap-3 ${only ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-4'}`}>
         {list.map((p) => (
           <div key={p.id} className={`relative overflow-hidden rounded-[22px] bg-gradient-to-b from-[#24325f] to-[#14213d] ${only ? 'h-[80vh]' : 'h-[46vh]'}`}>
             <Suspense fallback={null}>
-              <Avatar3D persona={p} state={state} level={level} onError={() => console.warn('[QA] avatar en échec', p.id)} />
+              <Avatar3D persona={p} state={state} level={level} viseme={viseme} question={() => question} onError={() => console.warn('[QA] avatar en échec', p.id)} />
             </Suspense>
             <span className="absolute bottom-2 left-3 font-bold">{p.id}</span>
           </div>

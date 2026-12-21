@@ -37,7 +37,7 @@ export const api = {
 export interface TurnDone { reply: string; ended: boolean; aborted: boolean; simulationId: string }
 
 /** Tour d'entretien en streaming (POST + text/event-stream) */
-export async function streamTurn(simId: string, body: { content?: string; input_mode?: 'text' | 'voice'; end?: boolean }, onToken: (t: string) => void, signal?: AbortSignal): Promise<TurnDone> {
+export async function streamTurn(simId: string, body: { content?: string; input_mode?: 'text' | 'voice'; end?: boolean; metrics?: { think_ms?: number; speak_ms?: number } }, onToken: (t: string) => void, signal?: AbortSignal): Promise<TurnDone> {
   let res: Response;
   try {
     res = await fetch(`/api/simulations/${simId}/turn`, {
